@@ -1,27 +1,18 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+import { getTenantDayRange, getTenantTimezone } from '@/services/tenant.service';
 
-function parseDateRange(startDate?: string, endDate?: string) {
-  if (!startDate && !endDate) return undefined;
-  const createdAt: any = {};
-  if (startDate) {
-    const [y, m, d] = startDate.split('-').map(Number);
-    createdAt.gte = new Date(y, m - 1, d, 0, 0, 0, 0);
-  }
-  if (endDate) {
-    const [y, m, d] = endDate.split('-').map(Number);
-    createdAt.lte = new Date(y, m - 1, d, 23, 59, 59, 999);
-  } else if (startDate) {
-    // If only startDate is given, filter that whole day
-    const [y, m, d] = startDate.split('-').map(Number);
-    createdAt.lte = new Date(y, m - 1, d, 23, 59, 59, 999);
-  }
-  return createdAt;
-}
-
-export async function getCashflowLogs(type?: 'IN' | 'OUT', startDate?: string, endDate?: string) {
-  const where: any = {};
+export async function getCashflowLogs(
+  tenantId: string,
+  type?: 'IN' | 'OUT',
+  startDate?: string,
+  endDate?: string
+) {
+  const timezone = await getTenantTimezone(tenantId);
+  const where: Prisma.CashflowLogWhereInput = { tenantId };
   if (type) where.type = type;
-  const dateRange = parseDateRange(startDate, endDate);
+
+  const dateRange = getTenantDayRange(startDate, endDate, timezone);
   if (dateRange) {
     where.createdAt = dateRange;
   }
@@ -37,6 +28,7 @@ export async function getCashflowLogs(type?: 'IN' | 'OUT', startDate?: string, e
       },
     },
     orderBy: { createdAt: 'desc' },
+    take: !startDate && !endDate ? 200 : undefined,
   });
 
   return logs.map((log) => ({
@@ -45,15 +37,19 @@ export async function getCashflowLogs(type?: 'IN' | 'OUT', startDate?: string, e
   }));
 }
 
-export async function createExpense(data: {
-  userId?: string;
-  category: 'SUPPLIES_PURCHASE' | 'UTILITIES' | 'SALARY' | 'OTHER';
-  amount: number;
-  description: string;
-  proofImageUrl?: string;
-}) {
+export async function createExpense(
+  tenantId: string,
+  data: {
+    userId?: string;
+    category: 'SUPPLIES_PURCHASE' | 'UTILITIES' | 'SALARY' | 'OTHER';
+    amount: number;
+    description: string;
+    proofImageUrl?: string;
+  }
+) {
   const expense = await prisma.cashflowLog.create({
     data: {
+      tenantId,
       type: 'OUT',
       category: data.category,
       amount: data.amount,
@@ -69,9 +65,15 @@ export async function createExpense(data: {
   };
 }
 
-export async function getProfitAndLossReport(startDate?: string, endDate?: string) {
-  const where: any = {};
-  const dateRange = parseDateRange(startDate, endDate);
+export async function getProfitAndLossReport(
+  tenantId: string,
+  startDate?: string,
+  endDate?: string
+) {
+  const timezone = await getTenantTimezone(tenantId);
+  const where: Prisma.CashflowLogWhereInput = { tenantId };
+
+  const dateRange = getTenantDayRange(startDate, endDate, timezone);
   if (dateRange) {
     where.createdAt = dateRange;
   }

@@ -1,9 +1,38 @@
 // Helper for Plain Text Receipt Formatting (WhatsApp Share & Preview)
-// Formatted for standard 32-character receipt paper width
+// Supports dynamic per-tenant paperWidth (32 chars for 58mm, 42 chars for 80mm)
 
-import { RECEIPT_CONFIG, wrapReceiptText } from './receipt-config';
+import {
+  DEFAULT_RECEIPT_CONFIG,
+  ReceiptTemplateConfig,
+  wrapReceiptText,
+} from './receipt-config';
 
-export function formatPlainTextReceipt(order: any, paperWidth = RECEIPT_CONFIG.paperWidth || 32): string {
+interface ReceiptOrderItem {
+  product?: { name?: string | null } | null;
+  levelName?: string | null;
+  qty: number;
+  price: number | string;
+  subtotal: number | string;
+  note?: string | null;
+}
+
+interface ReceiptOrder {
+  orderNumber?: string;
+  createdAt?: string | Date;
+  cashier?: { name?: string | null } | null;
+  paymentMethod?: string;
+  totalAmount?: number | string;
+  cashReceived?: number | string | null;
+  changeAmount?: number | string | null;
+  items?: ReceiptOrderItem[];
+}
+
+export function formatPlainTextReceipt(
+  order: ReceiptOrder,
+  config: ReceiptTemplateConfig = DEFAULT_RECEIPT_CONFIG
+): string {
+  const paperWidth = config.paperWidth || 32;
+
   const padTwoColumn = (left: string, right: string) => {
     const spaceCount = paperWidth - left.length - right.length;
     if (spaceCount < 1) {
@@ -29,15 +58,22 @@ export function formatPlainTextReceipt(order: any, paperWidth = RECEIPT_CONFIG.p
 
   // Header
   lines.push('='.repeat(paperWidth));
-  lines.push(center(RECEIPT_CONFIG.storeName));
-  if (RECEIPT_CONFIG.tagline) {
-    lines.push(center(RECEIPT_CONFIG.tagline));
-  }
-  const addressLines = wrapReceiptText(RECEIPT_CONFIG.address, paperWidth);
-  addressLines.forEach((addrLine) => {
-    lines.push(center(addrLine));
+  wrapReceiptText(config.storeName, paperWidth).forEach((line) => {
+    lines.push(center(line));
   });
-  lines.push(center(`Telp: ${RECEIPT_CONFIG.phone}`));
+  if (config.tagline?.trim()) {
+    wrapReceiptText(config.tagline, paperWidth).forEach((line) => {
+      lines.push(center(line));
+    });
+  }
+  if (config.address?.trim()) {
+    wrapReceiptText(config.address, paperWidth).forEach((addrLine) => {
+      lines.push(center(addrLine));
+    });
+  }
+  if (config.phone?.trim()) {
+    lines.push(center(`Telp: ${config.phone.trim()}`));
+  }
   lines.push('='.repeat(paperWidth));
 
   // Metadata
@@ -49,7 +85,7 @@ export function formatPlainTextReceipt(order: any, paperWidth = RECEIPT_CONFIG.p
 
   // Items
   if (order.items && Array.isArray(order.items)) {
-    order.items.forEach((item: any) => {
+    order.items.forEach((item) => {
       const levelSuffix = item.levelName ? ` (${item.levelName})` : '';
       const fullName = (item.product?.name || 'Menu') + levelSuffix;
       lines.push(fullName);
@@ -78,16 +114,16 @@ export function formatPlainTextReceipt(order: any, paperWidth = RECEIPT_CONFIG.p
 
   // Footer
   lines.push('='.repeat(paperWidth));
-  wrapReceiptText(RECEIPT_CONFIG.footerMessage, paperWidth).forEach((line) => {
+  wrapReceiptText(config.footerMessage, paperWidth).forEach((line) => {
     lines.push(center(line));
   });
-  if (RECEIPT_CONFIG.footerSubMessage) {
-    wrapReceiptText(RECEIPT_CONFIG.footerSubMessage, paperWidth).forEach((line) => {
+  if (config.footerSubMessage?.trim()) {
+    wrapReceiptText(config.footerSubMessage, paperWidth).forEach((line) => {
       lines.push(center(line));
     });
   }
-  if (RECEIPT_CONFIG.socialMedia) {
-    wrapReceiptText(RECEIPT_CONFIG.socialMedia, paperWidth).forEach((line) => {
+  if (config.socialMedia?.trim()) {
+    wrapReceiptText(config.socialMedia, paperWidth).forEach((line) => {
       lines.push(center(line));
     });
   }
@@ -96,13 +132,16 @@ export function formatPlainTextReceipt(order: any, paperWidth = RECEIPT_CONFIG.p
   return lines.join('\n');
 }
 
-export function buildWhatsAppShareUrl(order: any, customerPhone = ''): string {
-  const receiptText = formatPlainTextReceipt(order, RECEIPT_CONFIG.paperWidth || 32);
-  const intro = `*NOTA PEMBAYARAN - ${RECEIPT_CONFIG.storeName.toUpperCase()}*\n\n\`\`\`\n${receiptText}\n\`\`\`\n\n_${RECEIPT_CONFIG.footerMessage}_`;
+export function buildWhatsAppShareUrl(
+  order: ReceiptOrder,
+  customerPhone = '',
+  config: ReceiptTemplateConfig = DEFAULT_RECEIPT_CONFIG
+): string {
+  const receiptText = formatPlainTextReceipt(order, config);
+  const intro = `*NOTA PEMBAYARAN - ${config.storeName.toUpperCase()}*\n\n\`\`\`\n${receiptText}\n\`\`\`\n\n_${config.footerMessage}_`;
   const encoded = encodeURIComponent(intro);
 
   if (customerPhone.trim()) {
-    // Clean phone number (replace leading 0 with 62)
     let cleanPhone = customerPhone.replace(/\D/g, '');
     if (cleanPhone.startsWith('0')) {
       cleanPhone = '62' + cleanPhone.slice(1);

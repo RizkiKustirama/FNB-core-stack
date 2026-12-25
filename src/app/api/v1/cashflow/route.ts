@@ -1,31 +1,34 @@
 import { NextResponse } from 'next/server';
-import { auth } from '@/auth';
+import { requireTenantSession } from '@/lib/tenant-auth';
 import { getCashflowLogs, createExpense } from '@/services/cashflow.service';
 
 export async function GET(req: Request) {
   try {
+    const authRes = await requireTenantSession(['ADMIN']);
+    if (!authRes.ok) return authRes.response;
+
     const { searchParams } = new URL(req.url);
     const type = (searchParams.get('type') as 'IN' | 'OUT') || undefined;
     const startDate = searchParams.get('startDate') || undefined;
     const endDate = searchParams.get('endDate') || undefined;
 
-    const logs = await getCashflowLogs(type, startDate, endDate);
+    const logs = await getCashflowLogs(authRes.ctx.tenantId, type, startDate, endDate);
     return NextResponse.json({ success: true, data: logs });
-  } catch (error: any) {
-    return NextResponse.json(
-      { success: false, message: error.message || 'Gagal mengambil log arus kas' },
-      { status: 500 }
-    );
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Gagal mengambil log arus kas';
+    return NextResponse.json({ success: false, message }, { status: 500 });
   }
 }
 
 export async function POST(req: Request) {
   try {
-    const session = await auth();
+    const authRes = await requireTenantSession(['ADMIN']);
+    if (!authRes.ok) return authRes.response;
+
     const body = await req.json();
 
-    const expense = await createExpense({
-      userId: session?.user?.id,
+    const expense = await createExpense(authRes.ctx.tenantId, {
+      userId: authRes.ctx.userId,
       category: body.category || 'OTHER',
       amount: parseFloat(body.amount),
       description: body.description,
@@ -37,10 +40,8 @@ export async function POST(req: Request) {
       message: 'Catatan pengeluaran berhasil disimpan.',
       data: expense,
     });
-  } catch (error: any) {
-    return NextResponse.json(
-      { success: false, message: error.message || 'Gagal mencatat pengeluaran' },
-      { status: 400 }
-    );
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Gagal mencatat pengeluaran';
+    return NextResponse.json({ success: false, message }, { status: 400 });
   }
 }

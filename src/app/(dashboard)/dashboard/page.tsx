@@ -1,5 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { auth } from '@/auth';
 import { getProfitAndLossReport } from '@/services/cashflow.service';
 import { getRawMaterials } from '@/services/inventory.service';
 import { formatCurrency } from '@/lib/utils';
@@ -17,8 +19,24 @@ import {
 export const revalidate = 0;
 
 export default async function DashboardPage() {
-  const report = await getProfitAndLossReport();
-  const rawMaterials = await getRawMaterials();
+  const session = await auth();
+  const user = session?.user as
+    | { id?: string; activeTenantId?: string | null; isSuperAdmin?: boolean }
+    | undefined;
+
+  if (!user?.id) {
+    redirect('/login');
+  }
+
+  const tenantId = user.activeTenantId as string | null | undefined;
+  if (!tenantId) {
+    redirect(user.isSuperAdmin ? '/superadmin' : '/login');
+  }
+
+  const [report, rawMaterials] = await Promise.all([
+    getProfitAndLossReport(tenantId),
+    getRawMaterials(tenantId),
+  ]);
   const lowStockItems = rawMaterials.filter((m) => m.isLowStock);
 
   return (

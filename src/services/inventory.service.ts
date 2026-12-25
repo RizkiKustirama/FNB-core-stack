@@ -1,7 +1,9 @@
 import { prisma } from '@/lib/prisma';
+import { Unit } from '@prisma/client';
 
-export async function getRawMaterials() {
+export async function getRawMaterials(tenantId: string) {
   const materials = await prisma.rawMaterial.findMany({
+    where: { tenantId },
     orderBy: { name: 'asc' },
   });
 
@@ -13,16 +15,53 @@ export async function getRawMaterials() {
   }));
 }
 
-export async function adjustStock(data: {
-  rawMaterialId: string;
-  qty: number;
-  type: 'IN' | 'OUT';
-  referenceType: 'POS_DEDUCTION' | 'OPNAME_ADJUSTMENT' | 'WASTE' | 'EXPIRED' | 'INITIAL';
-  reason?: string;
-}) {
+export async function createRawMaterial(
+  tenantId: string,
+  data: {
+    name: string;
+    unit?: Unit;
+    currentStock?: number;
+    minStock?: number;
+    category?: string;
+  }
+) {
+  const name = data.name?.trim();
+  if (!name) {
+    throw new Error('Nama bahan baku wajib diisi.');
+  }
+
+  const material = await prisma.rawMaterial.create({
+    data: {
+      tenantId,
+      name,
+      unit: data.unit || Unit.GRAM,
+      currentStock: Number(data.currentStock) || 0,
+      minStock: Number(data.minStock) || 0,
+      category: data.category || 'Lainnya',
+    },
+  });
+
+  return {
+    ...material,
+    currentStock: Number(material.currentStock),
+    minStock: Number(material.minStock),
+    isLowStock: Number(material.currentStock) <= Number(material.minStock),
+  };
+}
+
+export async function adjustStock(
+  tenantId: string,
+  data: {
+    rawMaterialId: string;
+    qty: number;
+    type: 'IN' | 'OUT';
+    referenceType: 'POS_DEDUCTION' | 'OPNAME_ADJUSTMENT' | 'WASTE' | 'EXPIRED' | 'INITIAL';
+    reason?: string;
+  }
+) {
   return await prisma.$transaction(async (tx) => {
-    const rawMaterial = await tx.rawMaterial.findUnique({
-      where: { id: data.rawMaterialId },
+    const rawMaterial = await tx.rawMaterial.findFirst({
+      where: { id: data.rawMaterialId, tenantId },
     });
 
     if (!rawMaterial) {
@@ -31,22 +70,23 @@ export async function adjustStock(data: {
 
     const currentStockNum = Number(rawMaterial.currentStock);
     const newStock =
-      data.type === 'IN'
-        ? currentStockNum + data.qty
-        : currentStockNum - data.qty;
+      data.type === 'IN' ? currentStockNum + data.qty : currentStockNum - data.qty;
 
     if (newStock < 0) {
-      throw new Error(`Stok ${rawMaterial.name} tidak mencukupi (Sisa: ${currentStockNum} ${rawMaterial.unit}).`);
+      throw new Error(
+        `Stok ${rawMaterial.name} tidak mencukupi (Sisa: ${currentStockNum} ${rawMaterial.unit}).`
+      );
     }
 
     const updated = await tx.rawMaterial.update({
-      where: { id: data.rawMaterialId },
+      where: { id: rawMaterial.id },
       data: { currentStock: newStock },
     });
 
     const log = await tx.inventoryLog.create({
       data: {
-        rawMaterialId: data.rawMaterialId,
+        tenantId,
+        rawMaterialId: rawMaterial.id,
         type: data.type,
         qty: data.qty,
         referenceType: data.referenceType,

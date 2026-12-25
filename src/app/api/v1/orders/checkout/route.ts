@@ -1,14 +1,17 @@
 import { NextResponse } from 'next/server';
-import { auth } from '@/auth';
+import { requireTenantSession } from '@/lib/tenant-auth';
 import { processCheckout } from '@/services/pos.service';
 
 export async function POST(req: Request) {
   try {
-    const session = await auth();
+    const authRes = await requireTenantSession(['ADMIN', 'CASHIER']);
+    if (!authRes.ok) return authRes.response;
+
     const body = await req.json();
 
     const order = await processCheckout({
-      cashierId: session?.user?.id,
+      tenantId: authRes.ctx.tenantId,
+      cashierId: authRes.ctx.userId,
       paymentMethod: body.paymentMethod,
       cashReceived: body.cashReceived,
       items: body.items,
@@ -19,10 +22,8 @@ export async function POST(req: Request) {
       message: 'Transaksi kasir berhasil diproses.',
       data: order,
     });
-  } catch (error: any) {
-    return NextResponse.json(
-      { success: false, message: error.message || 'Gagal memproses transaksi' },
-      { status: 400 }
-    );
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Gagal memproses transaksi';
+    return NextResponse.json({ success: false, message }, { status: 400 });
   }
 }

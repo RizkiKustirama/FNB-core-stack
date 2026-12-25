@@ -17,7 +17,6 @@ import {
   Loader2,
 } from 'lucide-react';
 import {
-  isBluetoothSupported,
   subscribePrinterState,
   connectBluetoothPrinter,
   reconnectKnownPrinter,
@@ -25,8 +24,17 @@ import {
   testPrintBluetooth,
   ThermalPrinterState,
 } from '@/lib/bluetooth-printer';
+import {
+  DEFAULT_RECEIPT_CONFIG,
+  ReceiptTemplateConfig,
+  tenantSettingsToReceiptConfig,
+} from '@/lib/receipt-config';
 
-export function PosHeader() {
+interface PosHeaderProps {
+  receiptConfig?: ReceiptTemplateConfig;
+}
+
+export function PosHeader({ receiptConfig }: PosHeaderProps) {
   const { data: session } = useSession();
   const [timeStr, setTimeStr] = useState<string>('');
   const [printerState, setPrinterState] = useState<ThermalPrinterState>({
@@ -37,6 +45,7 @@ export function PosHeader() {
     error: null,
   });
   const [showPrinterMenu, setShowPrinterMenu] = useState<boolean>(false);
+  const [fetchedConfig, setFetchedConfig] = useState<ReceiptTemplateConfig>(DEFAULT_RECEIPT_CONFIG);
 
   useEffect(() => {
     const updateClock = () => {
@@ -64,20 +73,45 @@ export function PosHeader() {
     return () => unsubscribe();
   }, []);
 
-  const isAdmin = (session?.user as any)?.role === 'ADMIN';
+  useEffect(() => {
+    if (receiptConfig) return;
+    let cancelled = false;
+    async function loadSettings() {
+      try {
+        const res = await fetch('/api/v1/tenant/settings');
+        const data = await res.json();
+        if (!cancelled && data.success && data.data) {
+          setFetchedConfig(tenantSettingsToReceiptConfig(data.data));
+        }
+      } catch (err) {
+        console.error('Failed to load tenant settings:', err);
+      }
+    }
+    loadSettings();
+    return () => {
+      cancelled = true;
+    };
+  }, [receiptConfig]);
+
+  const activeConfig = receiptConfig || fetchedConfig;
+  const sessionUser = session?.user as
+    | { name?: string | null; role?: string; tenantName?: string | null }
+    | undefined;
+  const isAdmin = sessionUser?.role === 'ADMIN';
+  const tenantName = sessionUser?.tenantName || activeConfig.storeName || 'Kasir POS';
 
   return (
     <header className="bg-slate-900 text-white px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between shadow-md border-b border-slate-800 shrink-0">
       {/* Brand & Logo */}
-      <div className="flex items-center gap-2.5">
+      <div className="flex items-center gap-2.5 min-w-0">
         <div className="p-1.5 sm:p-2 bg-blue-600 rounded-xl shadow-lg shadow-blue-500/30 flex items-center justify-center shrink-0">
           <Utensils className="w-4 h-4 sm:w-5 sm:h-5 text-amber-300" />
         </div>
-        <div>
+        <div className="min-w-0">
           <h1 className="text-xs sm:text-base font-bold tracking-wide flex items-center gap-1.5">
-            Kasir POS
-            <span className="text-[9px] sm:text-[10px] bg-blue-500/20 text-blue-300 border border-blue-400/30 px-1.5 sm:px-2 py-0.5 rounded-full uppercase tracking-wider font-semibold">
-              WEB
+            <span className="truncate max-w-[140px] sm:max-w-[240px]">{tenantName}</span>
+            <span className="text-[9px] sm:text-[10px] bg-blue-500/20 text-blue-300 border border-blue-400/30 px-1.5 sm:px-2 py-0.5 rounded-full uppercase tracking-wider font-semibold shrink-0">
+              POS
             </span>
           </h1>
           <div className="text-[10px] sm:text-[11px] text-slate-400 flex items-center gap-1 mt-0.5">
@@ -88,7 +122,7 @@ export function PosHeader() {
       </div>
 
       {/* User Info & Actions */}
-      <div className="flex items-center gap-2 sm:gap-3">
+      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
         {/* Bluetooth Thermal Printer Status / Connect Button */}
         {printerState.isSupported && (
           <div className="relative">
@@ -113,9 +147,10 @@ export function PosHeader() {
                   try {
                     const ok = await reconnectKnownPrinter();
                     if (!ok) await connectBluetoothPrinter();
-                  } catch (err: any) {
-                    if (err.name !== 'NotFoundError') {
-                      alert(err.message || 'Gagal menyambung printer Bluetooth.');
+                  } catch (err: unknown) {
+                    const errorObj = err as { name?: string; message?: string };
+                    if (errorObj?.name !== 'NotFoundError') {
+                      alert(errorObj?.message || 'Gagal menyambung printer Bluetooth.');
                     }
                   }
                 }}
@@ -151,9 +186,10 @@ export function PosHeader() {
                   onClick={async () => {
                     setShowPrinterMenu(false);
                     try {
-                      await testPrintBluetooth();
-                    } catch (err: any) {
-                      alert(err.message || 'Gagal mencetak struk uji coba.');
+                      await testPrintBluetooth(activeConfig);
+                    } catch (err: unknown) {
+                      const errorObj = err as { message?: string };
+                      alert(errorObj?.message || 'Gagal mencetak struk uji coba.');
                     }
                   }}
                   className="w-full text-left px-3 py-2 text-slate-300 hover:bg-slate-700/80 flex items-center gap-2"
@@ -167,8 +203,9 @@ export function PosHeader() {
                     setShowPrinterMenu(false);
                     try {
                       await connectBluetoothPrinter();
-                    } catch (err: any) {
-                      if (err.name !== 'NotFoundError') alert(err.message);
+                    } catch (err: unknown) {
+                      const errorObj = err as { name?: string; message?: string };
+                      if (errorObj?.name !== 'NotFoundError') alert(errorObj?.message);
                     }
                   }}
                   className="w-full text-left px-3 py-2 text-slate-300 hover:bg-slate-700/80 flex items-center gap-2"
@@ -197,10 +234,10 @@ export function PosHeader() {
             <User className="w-4 h-4" />
           </div>
           <div className="text-xs">
-            <div className="font-semibold text-slate-200">{session?.user?.name || 'Kasir'}</div>
+            <div className="font-semibold text-slate-200">{sessionUser?.name || 'Kasir'}</div>
             <div className="text-[10px] text-slate-400 flex items-center gap-1">
               <ShieldCheck className="w-3 h-3 text-emerald-400" />
-              <span>{(session?.user as any)?.role || 'CASHIER'}</span>
+              <span>{sessionUser?.role || 'CASHIER'}</span>
             </div>
           </div>
         </div>

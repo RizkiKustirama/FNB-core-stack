@@ -14,7 +14,6 @@ import {
   Search,
   ChevronLeft,
   ChevronRight,
-  Filter,
   Calendar,
 } from 'lucide-react';
 
@@ -44,11 +43,6 @@ export default function CashflowPage() {
   const [currentPage, setCurrentPage] = useState<number>(1);
   const ITEMS_PER_PAGE = 10;
 
-  // Reset page when filters change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, typeFilter, categoryFilter, sortDate, sortAmount, startDate, endDate]);
-
   // Modal Expense State
   const [isAddOpen, setIsAddOpen] = useState<boolean>(false);
   const [category, setCategory] = useState<string>('SUPPLIES_PURCHASE');
@@ -77,7 +71,26 @@ export default function CashflowPage() {
   };
 
   useEffect(() => {
-    fetchLogs(startDate, endDate);
+    let cancelled = false;
+    async function loadLogs() {
+      try {
+        const params = new URLSearchParams();
+        if (startDate) params.append('startDate', startDate);
+        if (endDate) params.append('endDate', endDate);
+        const url = `/api/v1/cashflow${params.toString() ? `?${params.toString()}` : ''}`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (!cancelled && data.success) setLogs(data.data);
+      } catch (err) {
+        console.error('Failed to fetch cashflow logs:', err);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    loadLogs();
+    return () => {
+      cancelled = true;
+    };
   }, [startDate, endDate]);
 
   const handleAddExpense = async (e: React.FormEvent) => {
@@ -104,8 +117,8 @@ export default function CashflowPage() {
       setDescription('');
       setProofImageUrl('');
       fetchLogs(startDate, endDate);
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Gagal menyimpan pengeluaran');
     } finally {
       setSubmitting(false);
     }
@@ -133,9 +146,10 @@ export default function CashflowPage() {
   const totalOut = filteredLogs.filter((l) => l.type === 'OUT').reduce((sum, l) => sum + l.amount, 0);
 
   const totalPages = Math.max(1, Math.ceil(filteredLogs.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
   const paginatedLogs = filteredLogs.slice(
-    (currentPage - 1) * ITEMS_PER_PAGE,
-    currentPage * ITEMS_PER_PAGE
+    (safePage - 1) * ITEMS_PER_PAGE,
+    safePage * ITEMS_PER_PAGE
   );
 
   return (

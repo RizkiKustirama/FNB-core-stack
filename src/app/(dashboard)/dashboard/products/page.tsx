@@ -10,17 +10,12 @@ import {
   Pencil,
   Trash2,
   X,
-  Upload,
-  Image as ImageIcon,
   Check,
   AlertCircle,
   Loader2,
-  Utensils,
   Search,
   ChevronLeft,
   ChevronRight,
-  ArrowUpDown,
-  Filter,
   Flame,
   Sparkles,
 } from 'lucide-react';
@@ -102,7 +97,6 @@ export default function ProductsPage() {
   const [genBasePrice, setGenBasePrice] = useState<string>('12000');
 
   const [recipeInputs, setRecipeInputs] = useState<RecipeItemInput[]>([]);
-  const [uploadingImage, setUploadingImage] = useState<boolean>(false);
   const [formSubmitting, setFormSubmitting] = useState<boolean>(false);
   const [formError, setFormError] = useState<string>('');
 
@@ -134,7 +128,34 @@ export default function ProductsPage() {
   };
 
   useEffect(() => {
-    fetchAllData();
+    let cancelled = false;
+    async function loadAll() {
+      try {
+        const [prodRes, catRes, rawRes] = await Promise.all([
+          fetch('/api/v1/products'),
+          fetch('/api/v1/categories'),
+          fetch('/api/v1/raw-materials'),
+        ]);
+
+        const prodData = await prodRes.json();
+        const catData = await catRes.json();
+        const rawData = await rawRes.json();
+
+        if (!cancelled) {
+          if (prodData.success) setProducts(prodData.data);
+          if (catData.success) setCategories(catData.data);
+          if (rawData.success) setRawMaterials(rawData.data);
+        }
+      } catch (err) {
+        console.error('Gagal memuat data:', err);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    loadAll();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const openCreateModal = () => {
@@ -223,39 +244,10 @@ export default function ProductsPage() {
     setLevelInputs((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const updateLevelRow = (index: number, field: keyof LevelRowInput, value: any) => {
+  const updateLevelRow = (index: number, field: keyof LevelRowInput, value: string | number) => {
     setLevelInputs((prev) =>
       prev.map((item, i) => (i === index ? { ...item, [field]: value } : item))
     );
-  };
-
-  // Image Upload Handler
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    try {
-      setUploadingImage(true);
-      setFormError('');
-      const body = new FormData();
-      body.append('file', file);
-
-      const res = await fetch('/api/v1/upload', {
-        method: 'POST',
-        body,
-      });
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        throw new Error(data.message || 'Gagal mengunggah gambar');
-      }
-
-      setFormData((prev) => ({ ...prev, imageUrl: data.url }));
-    } catch (err: any) {
-      setFormError(err.message || 'Error saat upload gambar');
-    } finally {
-      setUploadingImage(false);
-    }
   };
 
   // Add Category Handler
@@ -292,7 +284,7 @@ export default function ProductsPage() {
     setRecipeInputs((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const updateRecipeRow = (index: number, field: keyof RecipeItemInput, value: any) => {
+  const updateRecipeRow = (index: number, field: keyof RecipeItemInput, value: string | number) => {
     setRecipeInputs((prev) =>
       prev.map((item, i) => (i === index ? { ...item, [field]: value } : item))
     );
@@ -374,8 +366,9 @@ export default function ProductsPage() {
 
       setIsFormOpen(false);
       fetchAllData();
-    } catch (err: any) {
-      setFormError(err.message || 'Terjadi kesalahan saat menyimpan');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Terjadi kesalahan saat menyimpan';
+      setFormError(msg);
     } finally {
       setFormSubmitting(false);
     }
@@ -407,11 +400,6 @@ export default function ProductsPage() {
   const [currentPage, setCurrentPage] = useState<number>(1);
   const ITEMS_PER_PAGE = 10;
 
-  // Reset page when filters change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [selectedCategory, searchQuery, statusFilter, sortName, sortPrice]);
-
   // Filter & Sort products
   const filteredProducts = products
     .filter((p) => {
@@ -432,9 +420,10 @@ export default function ProductsPage() {
     });
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
   const paginatedProducts = filteredProducts.slice(
-    (currentPage - 1) * ITEMS_PER_PAGE,
-    currentPage * ITEMS_PER_PAGE
+    (safePage - 1) * ITEMS_PER_PAGE,
+    safePage * ITEMS_PER_PAGE
   );
 
   return (
@@ -447,7 +436,7 @@ export default function ProductsPage() {
             Katalog Menu & Resep Bill of Materials (BoM)
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Kelola data menu jualan, upload foto display POS, dan racikan resep bahan baku mentah per porsi.
+            Kelola data menu jualan, varian level harga, dan racikan resep bahan baku mentah per porsi.
           </p>
         </div>
 
@@ -567,7 +556,7 @@ export default function ProductsPage() {
               <table className="w-full text-left text-xs text-slate-600">
                 <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-100">
                   <tr>
-                    <th className="p-3.5 pl-5">Foto & Menu</th>
+                    <th className="p-3.5 pl-5">Menu</th>
                     <th className="p-3.5">Kategori</th>
                     <th className="p-3.5">Harga Jual</th>
                     <th className="p-3.5">Racikan Resep (BoM)</th>
@@ -580,16 +569,13 @@ export default function ProductsPage() {
                     <tr key={prod.id} className="hover:bg-slate-50/80 transition">
                       <td className="p-3.5 pl-5 font-bold text-slate-900">
                         <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center">
-                            {prod.imageUrl ? (
-                              <img
-                                src={prod.imageUrl}
-                                alt={prod.name}
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              <Utensils className="w-4 h-4 text-slate-400" />
-                            )}
+                          <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-100 text-blue-700 font-black text-xs shrink-0 flex items-center justify-center uppercase">
+                            {prod.name
+                              .split(/\s+/)
+                              .filter(Boolean)
+                              .slice(0, 2)
+                              .map((w) => w[0])
+                              .join('')}
                           </div>
                           <div>
                             <div className="font-bold text-slate-900">{prod.name}</div>
@@ -802,7 +788,7 @@ export default function ProductsPage() {
                   {editingProduct ? 'Edit Menu Jualan' : 'Tambah Menu Jualan Baru'}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Isi informasi menu, foto display POS, dan takaran resep bahan baku (BoM).
+                  Isi informasi menu, harga / varian level, dan takaran resep bahan baku (BoM).
                 </p>
               </div>
               <button
@@ -1082,63 +1068,6 @@ export default function ProductsPage() {
                       </div>
                     </div>
                   )}
-                </div>
-
-                {/* Display Image Upload Setup */}
-                <div className="space-y-2 pt-2 border-t border-slate-100">
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Gambar / Foto Display Menu (POS)
-                  </label>
-                  <div className="flex items-center gap-4">
-                    <div className="w-16 h-16 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center shrink-0">
-                      {formData.imageUrl ? (
-                        <img
-                          src={formData.imageUrl}
-                          alt="Preview"
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <ImageIcon className="w-6 h-6 text-slate-400" />
-                      )}
-                    </div>
-
-                    <div className="flex-1 space-y-1.5">
-                      <div className="flex items-center gap-2">
-                        <label className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-xl border border-slate-200 cursor-pointer flex items-center gap-1.5 transition">
-                          {uploadingImage ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
-                          ) : (
-                            <Upload className="w-3.5 h-3.5 text-blue-600" />
-                          )}
-                          <span>{uploadingImage ? 'Uploading...' : 'Upload Foto'}</span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={handleImageUpload}
-                            className="hidden"
-                            disabled={uploadingImage}
-                          />
-                        </label>
-
-                        {formData.imageUrl && (
-                          <button
-                            type="button"
-                            onClick={() => setFormData({ ...formData, imageUrl: '' })}
-                            className="text-[11px] text-rose-600 font-semibold hover:underline"
-                          >
-                            Hapus Foto
-                          </button>
-                        )}
-                      </div>
-                      <input
-                        type="text"
-                        value={formData.imageUrl}
-                        onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
-                        placeholder="Atau masukan URL gambar (misal: https://...)"
-                        className="w-full px-3 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-800"
-                      />
-                    </div>
-                  </div>
                 </div>
 
                 {/* Status Active Checkbox */}

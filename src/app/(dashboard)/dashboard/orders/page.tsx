@@ -7,9 +7,6 @@ import {
   ShoppingBag,
   RefreshCw,
   Search,
-  Filter,
-  Calendar,
-  CreditCard,
   Banknote,
   QrCode,
   Building2,
@@ -23,7 +20,6 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  ArrowUpDown,
   UtensilsCrossed,
 } from 'lucide-react';
 
@@ -101,49 +97,51 @@ export default function OrdersRecapPage() {
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [isReceiptOpen, setIsReceiptOpen] = useState<boolean>(false);
 
-  // Reset page on filter changes
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [dateFilter, paymentFilter, statusFilter, sortDate, sortTotal, searchQuery]);
+  const buildOrderParams = (
+    dateVal: 'TODAY' | 'WEEK' | 'MONTH' | 'ALL',
+    paymentVal: string,
+    statusVal: string,
+    searchVal: string
+  ) => {
+    const toLocalDateStr = (d: Date) => {
+      const year = d.getFullYear();
+      const month = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    };
+
+    let startDateStr: string | undefined;
+    let endDateStr: string | undefined;
+
+    const now = new Date();
+    if (dateVal === 'TODAY') {
+      startDateStr = toLocalDateStr(now);
+      endDateStr = toLocalDateStr(now);
+    } else if (dateVal === 'WEEK') {
+      const weekAgo = new Date(now);
+      weekAgo.setDate(now.getDate() - 7);
+      startDateStr = toLocalDateStr(weekAgo);
+      endDateStr = toLocalDateStr(now);
+    } else if (dateVal === 'MONTH') {
+      const monthAgo = new Date(now);
+      monthAgo.setMonth(now.getMonth() - 1);
+      startDateStr = toLocalDateStr(monthAgo);
+      endDateStr = toLocalDateStr(now);
+    }
+
+    const params = new URLSearchParams();
+    if (startDateStr) params.set('startDate', startDateStr);
+    if (endDateStr) params.set('endDate', endDateStr);
+    if (paymentVal !== 'ALL') params.set('paymentMethod', paymentVal);
+    if (statusVal !== 'ALL') params.set('status', statusVal);
+    if (searchVal.trim()) params.set('search', searchVal.trim());
+    return params;
+  };
 
   const fetchOrdersData = async () => {
     try {
       setLoading(true);
-
-      // Helper for local YYYY-MM-DD date string
-      const toLocalDateStr = (d: Date) => {
-        const year = d.getFullYear();
-        const month = String(d.getMonth() + 1).padStart(2, '0');
-        const day = String(d.getDate()).padStart(2, '0');
-        return `${year}-${month}-${day}`;
-      };
-
-      let startDateStr: string | undefined;
-      let endDateStr: string | undefined;
-
-      const now = new Date();
-      if (dateFilter === 'TODAY') {
-        startDateStr = toLocalDateStr(now);
-        endDateStr = toLocalDateStr(now);
-      } else if (dateFilter === 'WEEK') {
-        const weekAgo = new Date(now);
-        weekAgo.setDate(now.getDate() - 7);
-        startDateStr = toLocalDateStr(weekAgo);
-        endDateStr = toLocalDateStr(now);
-      } else if (dateFilter === 'MONTH') {
-        const monthAgo = new Date(now);
-        monthAgo.setMonth(now.getMonth() - 1);
-        startDateStr = toLocalDateStr(monthAgo);
-        endDateStr = toLocalDateStr(now);
-      }
-
-      const params = new URLSearchParams();
-      if (startDateStr) params.set('startDate', startDateStr);
-      if (endDateStr) params.set('endDate', endDateStr);
-      if (paymentFilter !== 'ALL') params.set('paymentMethod', paymentFilter);
-      if (statusFilter !== 'ALL') params.set('status', statusFilter);
-      if (searchQuery.trim()) params.set('search', searchQuery.trim());
-
+      const params = buildOrderParams(dateFilter, paymentFilter, statusFilter, searchQuery);
       const res = await fetch(`/api/v1/orders?${params.toString()}`);
       const data = await res.json();
 
@@ -169,7 +167,36 @@ export default function OrdersRecapPage() {
   };
 
   useEffect(() => {
-    fetchOrdersData();
+    let cancelled = false;
+    async function loadOrders() {
+      try {
+        const params = buildOrderParams(dateFilter, paymentFilter, statusFilter, '');
+        const res = await fetch(`/api/v1/orders?${params.toString()}`);
+        const data = await res.json();
+        if (!cancelled && data.success && data.data) {
+          setOrders(data.data.orders || []);
+          setSummary(
+            data.data.summary || {
+              totalOrders: 0,
+              totalSales: 0,
+              totalItems: 0,
+              cashCount: 0,
+              qrisCount: 0,
+              transferCount: 0,
+              averageOrderValue: 0,
+            }
+          );
+        }
+      } catch (err) {
+        console.error('Gagal memuat rekap pesanan:', err);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    loadOrders();
+    return () => {
+      cancelled = true;
+    };
   }, [dateFilter, paymentFilter, statusFilter]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -351,7 +378,10 @@ export default function OrdersRecapPage() {
           {/* Dropdown Rentang Waktu */}
           <select
             value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value as any)}
+            onChange={(e) => {
+              setDateFilter(e.target.value as 'TODAY' | 'WEEK' | 'MONTH' | 'ALL');
+              setCurrentPage(1);
+            }}
             className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
           >
             <option value="TODAY">Hari Ini</option>

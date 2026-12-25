@@ -19,15 +19,47 @@ import {
   ThermalPrinterState,
 } from '@/lib/bluetooth-printer';
 import { buildWhatsAppShareUrl } from '@/lib/receipt-formatter';
-import { RECEIPT_CONFIG, wrapReceiptText } from '@/lib/receipt-config';
+import {
+  DEFAULT_RECEIPT_CONFIG,
+  ReceiptTemplateConfig,
+  tenantSettingsToReceiptConfig,
+  wrapReceiptText,
+} from '@/lib/receipt-config';
 
-interface ThermalReceiptModalProps {
-  order: any;
-  isOpen: boolean;
-  onClose: () => void;
+interface ReceiptOrderItem {
+  id: string;
+  qty: number;
+  price: number;
+  subtotal: number;
+  levelName?: string | null;
+  note?: string | null;
+  product?: { name?: string | null } | null;
 }
 
-export function ThermalReceiptModal({ order, isOpen, onClose }: ThermalReceiptModalProps) {
+interface ReceiptOrderData {
+  orderNumber: string;
+  createdAt: string;
+  paymentMethod: string;
+  totalAmount: number;
+  cashReceived?: number | null;
+  changeAmount?: number | null;
+  cashier?: { name?: string | null } | null;
+  items?: ReceiptOrderItem[];
+}
+
+interface ThermalReceiptModalProps {
+  order: ReceiptOrderData | null;
+  isOpen: boolean;
+  onClose: () => void;
+  receiptConfig?: ReceiptTemplateConfig;
+}
+
+export function ThermalReceiptModal({
+  order,
+  isOpen,
+  onClose,
+  receiptConfig,
+}: ThermalReceiptModalProps) {
   const [printerState, setPrinterState] = useState<ThermalPrinterState>({
     isSupported: false,
     isConnected: false,
@@ -35,6 +67,7 @@ export function ThermalReceiptModal({ order, isOpen, onClose }: ThermalReceiptMo
     deviceName: null,
     error: null,
   });
+  const [fetchedConfig, setFetchedConfig] = useState<ReceiptTemplateConfig>(DEFAULT_RECEIPT_CONFIG);
   const [isPrintingBt, setIsPrintingBt] = useState<boolean>(false);
   const [printError, setPrintError] = useState<string | null>(null);
 
@@ -45,7 +78,33 @@ export function ThermalReceiptModal({ order, isOpen, onClose }: ThermalReceiptMo
     return () => unsubscribe();
   }, []);
 
+  useEffect(() => {
+    if (receiptConfig || !isOpen) return;
+
+    let cancelled = false;
+    async function loadSettings() {
+      try {
+        const res = await fetch('/api/v1/tenant/settings');
+        const data = await res.json();
+        if (!cancelled && data.success && data.data) {
+          setFetchedConfig(tenantSettingsToReceiptConfig(data.data));
+        }
+      } catch (err) {
+        console.error('Gagal memuat konfigurasi struk tenant:', err);
+      }
+    }
+    loadSettings();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, receiptConfig]);
+
   if (!isOpen || !order) return null;
+
+  const activeConfig = receiptConfig || fetchedConfig;
+  const paperWidthChars = activeConfig.paperWidth >= 42 ? 42 : 32;
+  const cssPaperWidth = activeConfig.paperWidth >= 42 ? '80mm' : '58mm';
 
   const handleStandardPrint = () => {
     window.print();
@@ -63,10 +122,11 @@ export function ThermalReceiptModal({ order, isOpen, onClose }: ThermalReceiptMo
         }
       }
 
-      await printReceiptBluetooth(order);
-    } catch (err: any) {
-      if (err.name !== 'NotFoundError') {
-        setPrintError(err.message || 'Gagal mencetak ke printer Bluetooth.');
+      await printReceiptBluetooth(order, activeConfig);
+    } catch (err: unknown) {
+      const errorObj = err as { name?: string; message?: string };
+      if (errorObj?.name !== 'NotFoundError') {
+        setPrintError(errorObj?.message || 'Gagal mencetak ke printer Bluetooth.');
       }
     } finally {
       setIsPrintingBt(false);
@@ -74,13 +134,13 @@ export function ThermalReceiptModal({ order, isOpen, onClose }: ThermalReceiptMo
   };
 
   const handleShareWhatsApp = () => {
-    const url = buildWhatsAppShareUrl(order);
+    const url = buildWhatsAppShareUrl(order, '', activeConfig);
     window.open(url, '_blank');
   };
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      {/* Print CSS optimized for 58mm & 80mm thermal printers */}
+      {/* Print CSS dynamically adapted to 58mm or 80mm tenant setting */}
       <style jsx global>{`
         @media print {
           body * {
@@ -94,8 +154,8 @@ export function ThermalReceiptModal({ order, isOpen, onClose }: ThermalReceiptMo
             position: absolute;
             left: 0;
             top: 0;
-            width: 58mm;
-            max-width: 58mm;
+            width: ${cssPaperWidth};
+            max-width: ${cssPaperWidth};
             padding: 4px;
             margin: 0;
             font-family: monospace;
@@ -116,7 +176,9 @@ export function ThermalReceiptModal({ order, isOpen, onClose }: ThermalReceiptMo
               Transaksi Berhasil
             </span>
             <h3 className="text-base font-bold text-slate-900">Struk Pembayaran</h3>
-            <p className="text-xs text-slate-500">Nota belanja pelanggan siap dicetak</p>
+            <p className="text-xs text-slate-500">
+              Format kertas: {cssPaperWidth} ({paperWidthChars} karakter)
+            </p>
           </div>
           <button
             onClick={onClose}
@@ -142,21 +204,22 @@ export function ThermalReceiptModal({ order, isOpen, onClose }: ThermalReceiptMo
             {/* Store Header */}
             <div className="text-center space-y-0.5 border-b border-dashed border-slate-300 pb-3">
               <div className="font-bold text-sm tracking-wider uppercase text-slate-900">
-                {RECEIPT_CONFIG.storeName}
+                {activeConfig.storeName}
               </div>
-              {RECEIPT_CONFIG.tagline && (
+              {activeConfig.tagline && (
                 <div className="text-[10px] text-slate-600 font-medium">
-                  {RECEIPT_CONFIG.tagline}
+                  {activeConfig.tagline}
                 </div>
               )}
-              {wrapReceiptText(RECEIPT_CONFIG.address, 36).map((addrLine, idx) => (
-                <div key={idx} className="text-[10px] text-slate-500">
-                  {addrLine}
-                </div>
-              ))}
-              <div className="text-[10px] text-slate-500">
-                Telp: {RECEIPT_CONFIG.phone}
-              </div>
+              {activeConfig.address &&
+                wrapReceiptText(activeConfig.address, paperWidthChars).map((addrLine, idx) => (
+                  <div key={idx} className="text-[10px] text-slate-500">
+                    {addrLine}
+                  </div>
+                ))}
+              {activeConfig.phone && (
+                <div className="text-[10px] text-slate-500">Telp: {activeConfig.phone}</div>
+              )}
             </div>
 
             {/* Transaction Metadata */}
@@ -191,7 +254,7 @@ export function ThermalReceiptModal({ order, isOpen, onClose }: ThermalReceiptMo
 
             {/* Item Details */}
             <div className="space-y-2 border-b border-dashed border-slate-300 pb-3">
-              {order.items?.map((item: any) => (
+              {order.items?.map((item) => (
                 <div key={item.id} className="space-y-0.5">
                   <div className="font-bold text-slate-900">
                     {item.product?.name}
@@ -224,11 +287,11 @@ export function ThermalReceiptModal({ order, isOpen, onClose }: ThermalReceiptMo
                 <>
                   <div className="flex justify-between text-[11px] text-slate-700">
                     <span>Bayar (Tunai):</span>
-                    <span>{formatCurrency(order.cashReceived)}</span>
+                    <span>{formatCurrency(order.cashReceived ?? order.totalAmount)}</span>
                   </div>
                   <div className="flex justify-between text-[11px] text-slate-900 font-bold">
                     <span>Kembalian:</span>
-                    <span>{formatCurrency(order.changeAmount)}</span>
+                    <span>{formatCurrency(order.changeAmount ?? 0)}</span>
                   </div>
                 </>
               )}
@@ -236,18 +299,20 @@ export function ThermalReceiptModal({ order, isOpen, onClose }: ThermalReceiptMo
 
             {/* Footer Message */}
             <div className="text-center pt-3 border-t border-dashed border-slate-300 text-[10px] text-slate-500">
-              {wrapReceiptText(RECEIPT_CONFIG.footerMessage, 32).map((msgLine, idx) => (
+              {wrapReceiptText(activeConfig.footerMessage, paperWidthChars).map((msgLine, idx) => (
                 <p key={`fm-${idx}`}>{msgLine}</p>
               ))}
-              {RECEIPT_CONFIG.footerSubMessage && (
+              {activeConfig.footerSubMessage && (
                 <div className="mt-0.5">
-                  {wrapReceiptText(RECEIPT_CONFIG.footerSubMessage, 32).map((subLine, idx) => (
-                    <p key={`fsub-${idx}`}>{subLine}</p>
-                  ))}
+                  {wrapReceiptText(activeConfig.footerSubMessage, paperWidthChars).map(
+                    (subLine, idx) => (
+                      <p key={`fsub-${idx}`}>{subLine}</p>
+                    )
+                  )}
                 </div>
               )}
-              {RECEIPT_CONFIG.socialMedia && (
-                <p className="mt-0.5 font-medium">{RECEIPT_CONFIG.socialMedia}</p>
+              {activeConfig.socialMedia && (
+                <p className="mt-0.5 font-medium">{activeConfig.socialMedia}</p>
               )}
             </div>
           </div>

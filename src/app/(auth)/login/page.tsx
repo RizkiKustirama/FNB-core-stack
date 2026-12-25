@@ -28,9 +28,10 @@ export default function LoginPage() {
         setError('Email atau password salah. Silakan coba lagi.');
         setLoading(false);
       } else {
-        window.location.href = '/';
+        router.push('/');
+        router.refresh();
       }
-    } catch (err: any) {
+    } catch {
       setError('Terjadi kesalahan otentikasi server.');
       setLoading(false);
     }

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { formatCurrency } from '@/lib/utils';
-import { TrendingUp, DollarSign, TrendingDown, RefreshCw, Printer } from 'lucide-react';
+import { TrendingUp, TrendingDown, RefreshCw, Printer } from 'lucide-react';
 
 interface ReportData {
   totalCashIn: number;
@@ -30,7 +30,22 @@ export default function ReportsPage() {
   };
 
   useEffect(() => {
-    fetchReport();
+    let cancelled = false;
+    async function loadReport() {
+      try {
+        const res = await fetch('/api/v1/reports/profit-loss');
+        const data = await res.json();
+        if (!cancelled && data.success) setReport(data.data);
+      } catch (err) {
+        console.error('Failed to fetch P&L report:', err);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    loadReport();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return (

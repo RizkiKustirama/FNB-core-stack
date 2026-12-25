@@ -1,4 +1,4 @@
-// Prisma schema file configured for PostgreSQL Database (PRD v2.1 Blueprint)
+// Prisma schema file configured for PostgreSQL Database (Multi-Tenant SaaS - Phase 1 Expand)
 
 generator client {
   provider = "prisma-client-js"
@@ -13,6 +13,12 @@ datasource db {
 enum Role {
   ADMIN
   CASHIER
+}
+
+enum TenantStatus {
+  TRIAL
+  ACTIVE
+  SUSPENDED
 }
 
 enum Unit {
@@ -59,14 +65,75 @@ enum OrderStatus {
   CANCELLED
 }
 
+model Tenant {
+  id               String         @id @default(uuid())
+  slug             String         @unique
+  name             String
+  tagline          String?
+  address          String         @default("")
+  phone            String         @default("")
+  footerMessage    String         @default("Terima kasih atas kunjungan Anda!")
+  footerSubMessage String?
+  socialMedia      String?
+  paperWidth       Int            @default(32)
+  timezone         String         @default("Asia/Jakarta")
+  status           TenantStatus   @default(TRIAL)
+  activeUntil      DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  members          TenantMember[]
+  categories       Category[]
+  products         Product[]
+  productLevels    ProductLevel[]
+  rawMaterials     RawMaterial[]
+  recipeItems      RecipeItem[]
+  orders           Order[]
+  orderItems       OrderItem[]
+  inventoryLogs    InventoryLog[]
+  cashflowLogs     CashflowLog[]
+  orderCounters    OrderCounter[]
+
+  @@map("tenants")
+}
+
+model TenantMember {
+  id             String   @id @default(uuid())
+  tenantId       String
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           Role     @default(CASHIER)
+  isPrimaryAdmin Boolean  @default(false)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([tenantId, userId])
+  @@index([userId])
+  @@map("tenant_members")
+}
+
+model OrderCounter {
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  dateKey  String
+  lastSeq  Int    @default(0)
+
+  @@id([tenantId, dateKey])
+  @@map("order_counters")
+}
+
 model User {
-  id           String        @id @default(uuid())
+  id           String         @id @default(uuid())
   name         String
-  email        String        @unique
+  email        String         @unique
   passwordHash String
-  role         Role          @default(CASHIER)
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  role         Role           @default(CASHIER)
+  isSuperAdmin Boolean        @default(false)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  memberships  TenantMember[]
   orders       Order[]
   cashflows    CashflowLog[]
 
@@ -75,34 +142,42 @@ model User {
 
 model Category {
   id        String    @id @default(uuid())
+  tenantId  String?
+  tenant    Tenant?   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   name      String    @unique
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   products  Product[]
 
+  @@index([tenantId])
   @@map("categories")
 }
 
 model Product {
-  id          String         @id @default(uuid())
-  name        String
-  price       Decimal        @db.Decimal(12, 2)
-  imageUrl    String?
-  isActive    Boolean        @default(true)
-  hasLevels   Boolean        @default(false)
-  categoryId  String
-  category    Category       @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
-  recipes     RecipeItem[]
-  levels      ProductLevel[]
-  orderItems  OrderItem[]
+  id         String         @id @default(uuid())
+  tenantId   String?
+  tenant     Tenant?        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name       String
+  price      Decimal        @db.Decimal(12, 2)
+  imageUrl   String?
+  isActive   Boolean        @default(true)
+  hasLevels  Boolean        @default(false)
+  categoryId String
+  category   Category       @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  recipes    RecipeItem[]
+  levels     ProductLevel[]
+  orderItems OrderItem[]
 
+  @@index([tenantId, isActive, categoryId])
   @@map("products")
 }
 
 model ProductLevel {
   id         String      @id @default(uuid())
+  tenantId   String?
+  tenant     Tenant?     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   productId  String
   product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
   level      Int
@@ -114,11 +189,14 @@ model ProductLevel {
   orderItems OrderItem[]
 
   @@unique([productId, level])
+  @@index([tenantId, productId])
   @@map("product_levels")
 }
 
 model RawMaterial {
   id           String         @id @default(uuid())
+  tenantId     String?
+  tenant       Tenant?        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   name         String
   unit         Unit           @default(GRAM)
   currentStock Decimal        @default(0) @db.Decimal(12, 2)
@@ -129,11 +207,14 @@ model RawMaterial {
   recipeItems  RecipeItem[]
   logs         InventoryLog[]
 
+  @@index([tenantId, name])
   @@map("raw_materials")
 }
 
 model RecipeItem {
   id             String      @id @default(uuid())
+  tenantId       String?
+  tenant         Tenant?     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   productId      String
   product        Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
   rawMaterialId  String
@@ -143,11 +224,14 @@ model RecipeItem {
   updatedAt      DateTime    @updatedAt
 
   @@unique([productId, rawMaterialId])
+  @@index([tenantId, productId])
   @@map("recipe_items")
 }
 
 model Order {
   id            String        @id @default(uuid())
+  tenantId      String?
+  tenant        Tenant?       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   orderNumber   String        @unique
   totalAmount   Decimal       @db.Decimal(12, 2)
   cashReceived  Decimal?      @db.Decimal(12, 2)
@@ -161,11 +245,15 @@ model Order {
   items         OrderItem[]
   cashflowLog   CashflowLog?
 
+  @@index([tenantId, createdAt])
+  @@index([tenantId, status])
   @@map("orders")
 }
 
 model OrderItem {
   id             String        @id @default(uuid())
+  tenantId       String?
+  tenant         Tenant?       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   orderId        String
   order          Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
   productId      String
@@ -179,11 +267,14 @@ model OrderItem {
   note           String?
   createdAt      DateTime      @default(now())
 
+  @@index([tenantId, orderId])
   @@map("order_items")
 }
 
 model InventoryLog {
   id            String           @id @default(uuid())
+  tenantId      String?
+  tenant        Tenant?          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   rawMaterialId String
   rawMaterial   RawMaterial      @relation(fields: [rawMaterialId], references: [id], onDelete: Cascade)
   type          InventoryLogType
@@ -193,11 +284,14 @@ model InventoryLog {
   reason        String?
   createdAt     DateTime         @default(now())
 
+  @@index([tenantId, rawMaterialId, createdAt])
   @@map("inventory_logs")
 }
 
 model CashflowLog {
   id            String           @id @default(uuid())
+  tenantId      String?
+  tenant        Tenant?          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   type          CashflowType
   category      CashflowCategory
   amount        Decimal          @db.Decimal(12, 2)
@@ -209,5 +303,6 @@ model CashflowLog {
   user          User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
   createdAt     DateTime         @default(now())
 
+  @@index([tenantId, type, createdAt])
   @@map("cashflow_logs")
 }

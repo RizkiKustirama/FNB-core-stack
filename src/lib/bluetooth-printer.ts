@@ -1,7 +1,11 @@
 // Web Bluetooth API Utility for Thermal Receipt Printers (ESC/POS)
 // Compatible with Chrome on Android, Windows, Mac, Linux
 
-import { RECEIPT_CONFIG, wrapReceiptText } from './receipt-config';
+import {
+  DEFAULT_RECEIPT_CONFIG,
+  ReceiptTemplateConfig,
+  wrapReceiptText,
+} from './receipt-config';
 
 export interface ThermalPrinterState {
   isSupported: boolean;
@@ -24,9 +28,62 @@ export const THERMAL_PRINTER_SERVICES = [
   '6e400001-b5a3-f393-e0a9-e50e24dcca9e', // Nordic UART
 ];
 
+interface BleCharacteristic {
+  properties: { write?: boolean; writeWithoutResponse?: boolean };
+  writeValue?: (value: BufferSource) => Promise<void>;
+  writeValueWithoutResponse?: (value: BufferSource) => Promise<void>;
+}
+
+interface BleService {
+  getCharacteristics: () => Promise<BleCharacteristic[]>;
+}
+
+interface BleGattServer {
+  connected?: boolean;
+  connect: () => Promise<BleGattServer>;
+  disconnect: () => void;
+  getPrimaryService: (uuid: string) => Promise<BleService>;
+  getPrimaryServices: () => Promise<BleService[]>;
+}
+
+interface BleDevice {
+  id: string;
+  name?: string;
+  gatt?: BleGattServer;
+  addEventListener: (event: string, listener: () => void) => void;
+}
+
+interface NavigatorBluetooth {
+  requestDevice: (options: {
+    acceptAllDevices: boolean;
+    optionalServices: string[];
+  }) => Promise<BleDevice>;
+  getDevices?: () => Promise<BleDevice[]>;
+}
+
+interface ReceiptOrderItem {
+  product?: { name?: string | null } | null;
+  levelName?: string | null;
+  qty: number;
+  price: number | string;
+  subtotal: number | string;
+  note?: string | null;
+}
+
+interface ReceiptOrder {
+  orderNumber?: string;
+  createdAt?: string | Date;
+  cashier?: { name?: string | null } | null;
+  paymentMethod?: string;
+  totalAmount?: number | string;
+  cashReceived?: number | string | null;
+  changeAmount?: number | string | null;
+  items?: ReceiptOrderItem[];
+}
+
 // In-memory singletons
-let activeDevice: any = null;
-let activeCharacteristic: any = null;
+let activeDevice: BleDevice | null = null;
+let activeCharacteristic: BleCharacteristic | null = null;
 let isConnecting = false;
 let lastError: string | null = null;
 const listeners: Array<(state: ThermalPrinterState) => void> = [];
@@ -71,7 +128,7 @@ function notifyStateChange() {
 }
 
 // Find a writable characteristic by probing services
-async function findWritableCharacteristic(server: any): Promise<any> {
+async function findWritableCharacteristic(server: BleGattServer): Promise<BleCharacteristic> {
   for (const serviceUuid of THERMAL_PRINTER_SERVICES) {
     try {
       const service = await server.getPrimaryService(serviceUuid);
@@ -121,13 +178,13 @@ export async function connectBluetoothPrinter(): Promise<boolean> {
     lastError = null;
     notifyStateChange();
 
-    const nav: any = navigator;
+    const nav = navigator as Navigator & { bluetooth: NavigatorBluetooth };
     const device = await nav.bluetooth.requestDevice({
       acceptAllDevices: true,
       optionalServices: THERMAL_PRINTER_SERVICES,
     });
 
-    if (!device) {
+    if (!device || !device.gatt) {
       throw new Error('Tidak ada perangkat printer yang dipilih.');
     }
 
@@ -148,13 +205,14 @@ export async function connectBluetoothPrinter(): Promise<boolean> {
 
     notifyStateChange();
     return true;
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const errorObj = err as { name?: string; message?: string };
     isConnecting = false;
     // Don't treat user cancel as a critical error
-    if (err.name === 'NotFoundError') {
+    if (errorObj?.name === 'NotFoundError') {
       lastError = 'Pemilihan printer dibatalkan.';
     } else {
-      lastError = err.message || 'Gagal menyambungkan ke printer Bluetooth.';
+      lastError = errorObj?.message || 'Gagal menyambungkan ke printer Bluetooth.';
     }
     notifyStateChange();
     throw err;
@@ -164,7 +222,7 @@ export async function connectBluetoothPrinter(): Promise<boolean> {
 // Daily Reconnect: Reconnect to previously paired device without Chrome picker
 export async function reconnectKnownPrinter(): Promise<boolean> {
   if (!isBluetoothSupported()) return false;
-  const nav: any = navigator;
+  const nav = navigator as Navigator & { bluetooth: NavigatorBluetooth };
 
   try {
     isConnecting = true;
@@ -175,10 +233,10 @@ export async function reconnectKnownPrinter(): Promise<boolean> {
     if (!targetDevice && nav.bluetooth.getDevices) {
       const devices = await nav.bluetooth.getDevices();
       const savedId = localStorage.getItem('bt_printer_id');
-      targetDevice = devices.find((d: any) => d.id === savedId) || devices[0];
+      targetDevice = devices.find((d) => d.id === savedId) || devices[0] || null;
     }
 
-    if (!targetDevice) {
+    if (!targetDevice || !targetDevice.gatt) {
       isConnecting = false;
       notifyStateChange();
       return false;
@@ -200,9 +258,10 @@ export async function reconnectKnownPrinter(): Promise<boolean> {
 
     notifyStateChange();
     return true;
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const errorObj = err as { message?: string };
     isConnecting = false;
-    lastError = err.message || 'Gagal menyambungkan kembali ke printer.';
+    lastError = errorObj?.message || 'Gagal menyambungkan kembali ke printer.';
     notifyStateChange();
     return false;
   }
@@ -230,7 +289,7 @@ function onDeviceDisconnected() {
 
 // 20-Byte BLE Chunking Engine with micro-delay (Essential for BLE MTU limits)
 export async function writeDataInChunks(
-  characteristic: any,
+  characteristic: BleCharacteristic,
   data: Uint8Array,
   chunkSize = 20,
   delayMs = 15
@@ -239,7 +298,7 @@ export async function writeDataInChunks(
     const chunk = data.slice(i, i + chunkSize);
     if (characteristic.writeValueWithoutResponse) {
       await characteristic.writeValueWithoutResponse(chunk);
-    } else {
+    } else if (characteristic.writeValue) {
       await characteristic.writeValue(chunk);
     }
     if (delayMs > 0) {
@@ -248,8 +307,12 @@ export async function writeDataInChunks(
   }
 }
 
-// ESC/POS Command Byte Generator for 58mm (32 characters width)
-export function generateEscPosReceipt(order: any, paperWidth = 32): Uint8Array {
+// ESC/POS Command Byte Generator (32 chars for 58mm, 42 chars for 80mm)
+export function generateEscPosReceipt(
+  order: ReceiptOrder,
+  config: ReceiptTemplateConfig = DEFAULT_RECEIPT_CONFIG
+): Uint8Array {
+  const paperWidth = config.paperWidth || 32;
   const encoder = new TextEncoder();
   const bytes: number[] = [];
 
@@ -286,20 +349,26 @@ export function generateEscPosReceipt(order: any, paperWidth = 32): Uint8Array {
 
   // Store Title Bold (ESC E 1) & Double Height (GS ! 0x01)
   push(0x1b, 0x45, 0x01, 0x1d, 0x21, 0x01);
-  pushText(`${RECEIPT_CONFIG.storeName}\n`);
+  pushText(`${config.storeName}\n`);
 
   // Normal text
   push(0x1d, 0x21, 0x00, 0x1b, 0x45, 0x00);
-  if (RECEIPT_CONFIG.tagline) {
-    pushText(`${centerText(RECEIPT_CONFIG.tagline)}\n`);
+  if (config.tagline?.trim()) {
+    wrapReceiptText(config.tagline, paperWidth).forEach((line) => {
+      pushText(`${centerText(line)}\n`);
+    });
   }
 
-  const addressLines = wrapReceiptText(RECEIPT_CONFIG.address, paperWidth);
-  addressLines.forEach((addrLine) => {
-    pushText(`${centerText(addrLine)}\n`);
-  });
+  if (config.address?.trim()) {
+    const addressLines = wrapReceiptText(config.address, paperWidth);
+    addressLines.forEach((addrLine) => {
+      pushText(`${centerText(addrLine)}\n`);
+    });
+  }
 
-  pushText(`${centerText('Telp: ' + RECEIPT_CONFIG.phone)}\n`);
+  if (config.phone?.trim()) {
+    pushText(`${centerText('Telp: ' + config.phone.trim())}\n`);
+  }
 
   // Divider
   pushText('='.repeat(paperWidth) + '\n');
@@ -321,7 +390,7 @@ export function generateEscPosReceipt(order: any, paperWidth = 32): Uint8Array {
 
   // 4. Items List
   if (order.items && Array.isArray(order.items)) {
-    order.items.forEach((item: any) => {
+    order.items.forEach((item) => {
       // Menu name + Level variant
       const levelSuffix = item.levelName ? ` (${item.levelName})` : '';
       const fullName = (item.product?.name || 'Menu') + levelSuffix;
@@ -363,18 +432,18 @@ export function generateEscPosReceipt(order: any, paperWidth = 32): Uint8Array {
   pushText('='.repeat(paperWidth) + '\n');
   push(0x1b, 0x61, 0x01);
 
-  wrapReceiptText(RECEIPT_CONFIG.footerMessage, paperWidth).forEach((line) => {
+  wrapReceiptText(config.footerMessage, paperWidth).forEach((line) => {
     pushText(`${centerText(line)}\n`);
   });
 
-  if (RECEIPT_CONFIG.footerSubMessage) {
-    wrapReceiptText(RECEIPT_CONFIG.footerSubMessage, paperWidth).forEach((line) => {
+  if (config.footerSubMessage?.trim()) {
+    wrapReceiptText(config.footerSubMessage, paperWidth).forEach((line) => {
       pushText(`${centerText(line)}\n`);
     });
   }
 
-  if (RECEIPT_CONFIG.socialMedia) {
-    wrapReceiptText(RECEIPT_CONFIG.socialMedia, paperWidth).forEach((line) => {
+  if (config.socialMedia?.trim()) {
+    wrapReceiptText(config.socialMedia, paperWidth).forEach((line) => {
       pushText(`${centerText(line)}\n`);
     });
   }
@@ -386,7 +455,10 @@ export function generateEscPosReceipt(order: any, paperWidth = 32): Uint8Array {
 }
 
 // Print receipt directly via Bluetooth
-export async function printReceiptBluetooth(order: any): Promise<boolean> {
+export async function printReceiptBluetooth(
+  order: ReceiptOrder,
+  config: ReceiptTemplateConfig = DEFAULT_RECEIPT_CONFIG
+): Promise<boolean> {
   const isConnected = Boolean(activeDevice && activeDevice.gatt?.connected && activeCharacteristic);
 
   if (!isConnected) {
@@ -402,13 +474,15 @@ export async function printReceiptBluetooth(order: any): Promise<boolean> {
     throw new Error('Printer belum tersambung.');
   }
 
-  const receiptBytes = generateEscPosReceipt(order, 32);
+  const receiptBytes = generateEscPosReceipt(order, config);
   await writeDataInChunks(activeCharacteristic, receiptBytes, 20, 15);
   return true;
 }
 
 // Print quick test receipt
-export async function testPrintBluetooth(): Promise<boolean> {
+export async function testPrintBluetooth(
+  config: ReceiptTemplateConfig = DEFAULT_RECEIPT_CONFIG
+): Promise<boolean> {
   const isConnected = Boolean(activeDevice && activeDevice.gatt?.connected && activeCharacteristic);
   if (!isConnected) {
     const reconnected = await reconnectKnownPrinter();
@@ -431,7 +505,7 @@ export async function testPrintBluetooth(): Promise<boolean> {
     changeAmount: 25000,
     items: [
       {
-        product: { name: 'Cwie Mie Special' },
+        product: { name: 'Menu Contoh 1' },
         levelName: 'Level 2',
         qty: 1,
         price: 15000,
@@ -447,7 +521,7 @@ export async function testPrintBluetooth(): Promise<boolean> {
     ],
   };
 
-  const bytes = generateEscPosReceipt(sampleOrder, RECEIPT_CONFIG.paperWidth || 32);
+  const bytes = generateEscPosReceipt(sampleOrder, config);
   await writeDataInChunks(activeCharacteristic, bytes, 20, 15);
   return true;
 }

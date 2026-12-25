@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { PosHeader } from '@/components/pos/PosHeader';
 import { ProductCatalog } from '@/components/pos/ProductCatalog';
 import { CartSidebar } from '@/components/pos/CartSidebar';
@@ -8,17 +8,44 @@ import { CheckoutModal } from '@/components/pos/CheckoutModal';
 import { ThermalReceiptModal } from '@/components/pos/ThermalReceiptModal';
 import { useCartStore } from '@/store/useCartStore';
 import { formatCurrency } from '@/lib/utils';
+import {
+  DEFAULT_RECEIPT_CONFIG,
+  ReceiptTemplateConfig,
+  tenantSettingsToReceiptConfig,
+} from '@/lib/receipt-config';
 import { ShoppingBag, ChevronUp } from 'lucide-react';
 
 export default function PosPage() {
   const [isCheckoutOpen, setIsCheckoutOpen] = useState<boolean>(false);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [completedOrder, setCompletedOrder] = useState<any>(null);
   const [mobileCartOpen, setMobileCartOpen] = useState<boolean>(false);
+  const [receiptConfig, setReceiptConfig] = useState<ReceiptTemplateConfig>(DEFAULT_RECEIPT_CONFIG);
 
   const { items, getTotalAmount } = useCartStore();
   const totalItemCount = items.reduce((sum, item) => sum + item.qty, 0);
   const grandTotal = getTotalAmount();
 
+  useEffect(() => {
+    let cancelled = false;
+    async function fetchTenantSettings() {
+      try {
+        const res = await fetch('/api/v1/tenant/settings');
+        const data = await res.json();
+        if (!cancelled && data.success && data.data) {
+          setReceiptConfig(tenantSettingsToReceiptConfig(data.data));
+        }
+      } catch (err) {
+        console.error('Gagal mengambil pengaturan toko POS:', err);
+      }
+    }
+    fetchTenantSettings();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const handleCheckoutSuccess = (orderData: any) => {
     setIsCheckoutOpen(false);
     setCompletedOrder(orderData);
@@ -27,7 +54,7 @@ export default function PosPage() {
   return (
     <div className="h-screen flex flex-col bg-slate-900 overflow-hidden select-none font-sans">
       {/* Top Header */}
-      <PosHeader />
+      <PosHeader receiptConfig={receiptConfig} />
 
       {/* Main Workspace (Catalog + Cart Panel) */}
       <div className="flex-1 flex flex-col lg:flex-row overflow-hidden relative">
@@ -98,6 +125,7 @@ export default function PosPage() {
         order={completedOrder}
         isOpen={!!completedOrder}
         onClose={() => setCompletedOrder(null)}
+        receiptConfig={receiptConfig}
       />
     </div>
   );

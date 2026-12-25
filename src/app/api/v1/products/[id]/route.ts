@@ -1,8 +1,12 @@
 import { NextResponse } from 'next/server';
+import { requireTenantSession } from '@/lib/tenant-auth';
 import { updateProduct, deleteProduct } from '@/services/product.service';
 
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const authRes = await requireTenantSession(['ADMIN']);
+    if (!authRes.ok) return authRes.response;
+
     const { id } = await params;
     const body = await req.json();
     const { name, price, categoryId, imageUrl, isActive, hasLevels, levels, recipes } = body;
@@ -14,7 +18,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       );
     }
 
-    const updated = await updateProduct(id, {
+    const updated = await updateProduct(authRes.ctx.tenantId, id, {
       name,
       price: Number(price),
       categoryId,
@@ -30,28 +34,33 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       data: updated,
       message: 'Berhasil mengupdate menu',
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const errObj = error as { message?: string; statusCode?: number };
     return NextResponse.json(
-      { success: false, message: error.message || 'Gagal mengupdate menu' },
-      { status: 500 }
+      { success: false, message: errObj?.message || 'Gagal mengupdate menu' },
+      { status: errObj?.statusCode || 500 }
     );
   }
 }
 
 export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const authRes = await requireTenantSession(['ADMIN']);
+    if (!authRes.ok) return authRes.response;
+
     const { id } = await params;
-    const result = await deleteProduct(id);
+    const result = await deleteProduct(authRes.ctx.tenantId, id);
 
     return NextResponse.json({
       success: true,
       data: result,
       message: result.message,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const errObj = error as { message?: string; statusCode?: number };
     return NextResponse.json(
-      { success: false, message: error.message || 'Gagal menghapus menu' },
-      { status: 500 }
+      { success: false, message: errObj?.message || 'Gagal menghapus menu' },
+      { status: errObj?.statusCode || 500 }
     );
   }
 }

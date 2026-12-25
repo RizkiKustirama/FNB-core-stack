@@ -1,8 +1,13 @@
 import { prisma } from '@/lib/prisma';
 
-export async function getProducts(categoryId?: string, activeOnly: boolean = false) {
+export async function getProducts(
+  tenantId: string,
+  categoryId?: string,
+  activeOnly: boolean = false
+) {
   const products = await prisma.product.findMany({
     where: {
+      tenantId,
       ...(categoryId ? { categoryId } : {}),
       ...(activeOnly ? { isActive: true } : {}),
     },
@@ -39,15 +44,35 @@ export async function getProducts(categoryId?: string, activeOnly: boolean = fal
   }));
 }
 
-export async function getCategories() {
+export async function getCategories(tenantId: string) {
   return await prisma.category.findMany({
+    where: { tenantId },
     orderBy: { name: 'asc' },
   });
 }
 
-export async function createCategory(name: string) {
+export async function createCategory(tenantId: string, name: string) {
+  const trimmed = name.trim();
+  if (!trimmed) {
+    throw new Error('Nama kategori wajib diisi.');
+  }
+
+  const existing = await prisma.category.findFirst({
+    where: {
+      tenantId,
+      name: { equals: trimmed, mode: 'insensitive' },
+    },
+  });
+
+  if (existing) {
+    throw new Error(`Kategori "${trimmed}" sudah ada.`);
+  }
+
   return await prisma.category.create({
-    data: { name },
+    data: {
+      tenantId,
+      name: trimmed,
+    },
   });
 }
 
@@ -74,7 +99,36 @@ export interface CreateProductInput {
   recipes?: RecipeInput[];
 }
 
-export async function createProduct(input: CreateProductInput) {
+async function verifyCategoryAndMaterials(
+  tenantId: string,
+  categoryId: string,
+  recipes: RecipeInput[]
+) {
+  const category = await prisma.category.findFirst({
+    where: { id: categoryId, tenantId },
+    select: { id: true },
+  });
+
+  if (!category) {
+    throw new Error('Kategori tidak ditemukan pada resto ini.');
+  }
+
+  if (recipes.length > 0) {
+    const uniqueRawMaterialIds = Array.from(new Set(recipes.map((r) => r.rawMaterialId)));
+    const validCount = await prisma.rawMaterial.count({
+      where: {
+        id: { in: uniqueRawMaterialIds },
+        tenantId,
+      },
+    });
+
+    if (validCount !== uniqueRawMaterialIds.length) {
+      throw new Error('Terdapat bahan baku resep yang tidak ditemukan pada resto ini.');
+    }
+  }
+}
+
+export async function createProduct(tenantId: string, input: CreateProductInput) {
   const {
     name,
     price,
@@ -86,8 +140,11 @@ export async function createProduct(input: CreateProductInput) {
     recipes = [],
   } = input;
 
+  await verifyCategoryAndMaterials(tenantId, categoryId, recipes);
+
   return await prisma.product.create({
     data: {
+      tenantId,
       name,
       price,
       categoryId,
@@ -98,6 +155,7 @@ export async function createProduct(input: CreateProductInput) {
         hasLevels && levels.length > 0
           ? {
               create: levels.map((lvl) => ({
+                tenantId,
                 level: Number(lvl.level),
                 name: lvl.name,
                 price: Number(lvl.price),
@@ -107,6 +165,7 @@ export async function createProduct(input: CreateProductInput) {
           : undefined,
       recipes: {
         create: recipes.map((r) => ({
+          tenantId,
           rawMaterialId: r.rawMaterialId,
           quantityNeeded: r.quantityNeeded,
         })),
@@ -126,7 +185,7 @@ export async function createProduct(input: CreateProductInput) {
   });
 }
 
-export async function updateProduct(id: string, input: CreateProductInput) {
+export async function updateProduct(tenantId: string, id: string, input: CreateProductInput) {
   const {
     name,
     price,
@@ -138,17 +197,28 @@ export async function updateProduct(id: string, input: CreateProductInput) {
     recipes = [],
   } = input;
 
+  const existing = await prisma.product.findFirst({
+    where: { id, tenantId },
+    select: { id: true },
+  });
+
+  if (!existing) {
+    const err = new Error('Menu tidak ditemukan.') as Error & { statusCode?: number };
+    err.statusCode = 404;
+    throw err;
+  }
+
+  await verifyCategoryAndMaterials(tenantId, categoryId, recipes);
+
   // Use transaction to update product details, levels, and recipe items atomically
   return await prisma.$transaction(async (tx) => {
-    // Delete existing recipe items & levels for this product
     await tx.recipeItem.deleteMany({
-      where: { productId: id },
+      where: { productId: id, tenantId },
     });
     await tx.productLevel.deleteMany({
-      where: { productId: id },
+      where: { productId: id, tenantId },
     });
 
-    // Update product and re-create levels & recipes
     const updated = await tx.product.update({
       where: { id },
       data: {
@@ -162,6 +232,7 @@ export async function updateProduct(id: string, input: CreateProductInput) {
           hasLevels && levels.length > 0
             ? {
                 create: levels.map((lvl) => ({
+                  tenantId,
                   level: Number(lvl.level),
                   name: lvl.name,
                   price: Number(lvl.price),
@@ -171,6 +242,7 @@ export async function updateProduct(id: string, input: CreateProductInput) {
             : undefined,
         recipes: {
           create: recipes.map((r) => ({
+            tenantId,
             rawMaterialId: r.rawMaterialId,
             quantityNeeded: r.quantityNeeded,
           })),
@@ -193,9 +265,20 @@ export async function updateProduct(id: string, input: CreateProductInput) {
   });
 }
 
-export async function deleteProduct(id: string) {
+export async function deleteProduct(tenantId: string, id: string) {
+  const existing = await prisma.product.findFirst({
+    where: { id, tenantId },
+    select: { id: true },
+  });
+
+  if (!existing) {
+    const err = new Error('Menu tidak ditemukan.') as Error & { statusCode?: number };
+    err.statusCode = 404;
+    throw err;
+  }
+
   const orderItemCount = await prisma.orderItem.count({
-    where: { productId: id },
+    where: { productId: id, tenantId },
   });
 
   if (orderItemCount > 0) {
@@ -206,7 +289,8 @@ export async function deleteProduct(id: string) {
     });
     return {
       softDeleted: true,
-      message: 'Menu ini pernah ditransaksikan, sehingga statusnya diubah menjadi Non-Aktif agar riwayat penjualan tetap terjaga.',
+      message:
+        'Menu ini pernah ditransaksikan, sehingga statusnya diubah menjadi Non-Aktif agar riwayat penjualan tetap terjaga.',
     };
   }
 

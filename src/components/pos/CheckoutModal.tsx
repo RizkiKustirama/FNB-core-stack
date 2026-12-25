@@ -8,7 +8,7 @@ import { X, Banknote, QrCode, Building2, CheckCircle2, AlertCircle, Loader2 } fr
 interface CheckoutModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess: (orderData: any) => void;
+  onSuccess: (orderData: Record<string, unknown>) => void;
 }
 
 export function CheckoutModal({ isOpen, onClose, onSuccess }: CheckoutModalProps) {
@@ -58,8 +58,8 @@ export function CheckoutModal({ isOpen, onClose, onSuccess }: CheckoutModalProps
 
       clearCart();
       onSuccess(data.data);
-    } catch (err: any) {
-      setError(err.message || 'Terjadi kesalahan saat memproses checkout.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Terjadi kesalahan saat memproses checkout.');
     } finally {
       setLoading(false);
     }

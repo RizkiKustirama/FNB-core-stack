@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { formatCurrency } from '@/lib/utils';
 import {
   Boxes,
   Plus,
@@ -14,7 +13,6 @@ import {
   Search,
   ChevronLeft,
   ChevronRight,
-  Filter,
 } from 'lucide-react';
 
 interface RawMaterial {
@@ -39,11 +37,6 @@ export default function InventoryPage() {
   const [sortStock, setSortStock] = useState<string>('ALL');
   const [currentPage, setCurrentPage] = useState<number>(1);
   const ITEMS_PER_PAGE = 10;
-
-  // Reset page when filters change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, statusFilter, unitFilter, sortName, sortStock]);
 
   // Modal Add Material State
   const [isAddOpen, setIsAddOpen] = useState<boolean>(false);
@@ -78,7 +71,22 @@ export default function InventoryPage() {
   };
 
   useEffect(() => {
-    fetchMaterials();
+    let cancelled = false;
+    async function loadMaterials() {
+      try {
+        const res = await fetch('/api/v1/raw-materials');
+        const data = await res.json();
+        if (!cancelled && data.success) setMaterials(data.data);
+      } catch (err) {
+        console.error('Failed to fetch raw materials:', err);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    loadMaterials();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleAddMaterial = async (e: React.FormEvent) => {
@@ -106,8 +114,8 @@ export default function InventoryPage() {
       setNewStock('0');
       setNewMinStock('0');
       fetchMaterials();
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Gagal membuat bahan baku');
     } finally {
       setSubmittingAdd(false);
     }
@@ -139,8 +147,8 @@ export default function InventoryPage() {
       setAdjustQty('0');
       setAdjustReason('');
       fetchMaterials();
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Gagal menyesuaikan stok');
     } finally {
       setSubmittingAdjust(false);
     }

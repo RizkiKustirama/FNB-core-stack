@@ -1,10 +1,14 @@
 import { NextResponse } from 'next/server';
+import { requireTenantSession } from '@/lib/tenant-auth';
 import { getOrderDetail } from '@/services/order.service';
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const authRes = await requireTenantSession(['ADMIN', 'CASHIER']);
+    if (!authRes.ok) return authRes.response;
+
     const { id } = await params;
-    const order = await getOrderDetail(id);
+    const order = await getOrderDetail(authRes.ctx.tenantId, id);
 
     if (!order) {
       return NextResponse.json(
@@ -17,10 +21,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       success: true,
       data: order,
     });
-  } catch (error: any) {
-    return NextResponse.json(
-      { success: false, message: error.message || 'Gagal mengambil detail pesanan.' },
-      { status: 500 }
-    );
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Gagal mengambil detail pesanan.';
+    return NextResponse.json({ success: false, message }, { status: 500 });
   }
 }

@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma';
-import { PaymentMethod, OrderStatus } from '@prisma/client';
+import { PaymentMethod, OrderStatus, Prisma } from '@prisma/client';
+import { getTenantDayRange, getTenantTimezone } from '@/services/tenant.service';
 
 export interface GetOrdersFilter {
   startDate?: string;
@@ -9,25 +10,17 @@ export interface GetOrdersFilter {
   search?: string;
 }
 
-export async function getOrders(filter: GetOrdersFilter = {}) {
+export async function getOrders(tenantId: string, filter: GetOrdersFilter = {}) {
   const { startDate, endDate, paymentMethod, status, search } = filter;
+  const timezone = await getTenantTimezone(tenantId);
 
-  // Build Prisma where clause
-  const where: any = {};
+  // Build Prisma where clause scoped by tenantId
+  const where: Prisma.OrderWhereInput = { tenantId };
 
-  // Date range filter
-  if (startDate || endDate) {
-    where.createdAt = {};
-    if (startDate) {
-      const [y, m, d] = startDate.split('-').map(Number);
-      const start = new Date(y, m - 1, d, 0, 0, 0, 0);
-      where.createdAt.gte = start;
-    }
-    if (endDate) {
-      const [y, m, d] = endDate.split('-').map(Number);
-      const end = new Date(y, m - 1, d, 23, 59, 59, 999);
-      where.createdAt.lte = end;
-    }
+  // Date range filter in tenant timezone
+  const dateRange = getTenantDayRange(startDate, endDate, timezone);
+  if (dateRange) {
+    where.createdAt = dateRange;
   }
 
   // Payment method filter
@@ -49,7 +42,7 @@ export async function getOrders(filter: GetOrdersFilter = {}) {
     ];
   }
 
-  // Fetch orders with item details & cashier info
+  // Fetch orders with safety cap when no date filter is specified
   const orders = await prisma.order.findMany({
     where,
     include: {
@@ -74,6 +67,7 @@ export async function getOrders(filter: GetOrdersFilter = {}) {
       },
     },
     orderBy: { createdAt: 'desc' },
+    take: !startDate && !endDate ? 200 : undefined,
   });
 
   // Convert Decimal values to Number for clean JSON responses
@@ -115,9 +109,9 @@ export async function getOrders(filter: GetOrdersFilter = {}) {
   };
 }
 
-export async function getOrderDetail(id: string) {
-  const order = await prisma.order.findUnique({
-    where: { id },
+export async function getOrderDetail(tenantId: string, id: string) {
+  const order = await prisma.order.findFirst({
+    where: { id, tenantId },
     include: {
       cashier: {
         select: {

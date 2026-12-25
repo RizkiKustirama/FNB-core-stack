@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { useCartStore } from '@/store/useCartStore';
 import { formatCurrency } from '@/lib/utils';
 import {
@@ -11,7 +11,6 @@ import {
   CreditCard,
   Edit3,
   X,
-  Utensils,
   Printer,
   MoreHorizontal,
   Receipt,
@@ -25,16 +24,7 @@ interface CartSidebarProps {
 }
 
 export function CartSidebar({ onOpenCheckout, isMobileDrawer, onCloseMobile }: CartSidebarProps) {
-  const { items, removeItem, updateQty, updateNote, clearCart, getSubtotal, getTotalAmount } =
-    useCartStore();
-
-  const [orderNo, setOrderNo] = useState<string>('');
-
-  useEffect(() => {
-    // Generate a clean draft order number suffix for display
-    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-    setOrderNo(`#ORD-${randomSuffix}`);
-  }, []);
+  const { items, updateQty, updateNote, clearCart, getSubtotal } = useCartStore();
 
   const subtotal = getSubtotal();
   const grandTotal = subtotal;
@@ -82,7 +72,7 @@ export function CartSidebar({ onOpenCheckout, isMobileDrawer, onCloseMobile }: C
           </div>
           <div className="flex items-center gap-1 font-mono font-extrabold text-xs text-blue-600 bg-blue-50 px-3 py-1 rounded-lg border border-blue-200/60">
             <Hash className="w-3 h-3 text-blue-500" />
-            <span>{orderNo || '#ORD-DRAFT'}</span>
+            <span>#ORD-DRAFT</span>
           </div>
         </div>
       </div>
@@ -107,17 +97,9 @@ export function CartSidebar({ onOpenCheckout, isMobileDrawer, onCloseMobile }: C
               >
                 {/* Item Card Top Row */}
                 <div className="flex gap-3 items-center">
-                  {/* Thumbnail photo (rounded square) */}
-                  <div className="w-14 h-14 rounded-xl bg-white border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center shadow-xs">
-                    {item.imageUrl ? (
-                      <img
-                        src={item.imageUrl}
-                        alt={item.name}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <Utensils className="w-6 h-6 text-slate-300" />
-                    )}
+                  {/* Clean Initial Badge */}
+                  <div className="w-11 h-11 rounded-xl bg-blue-50 border border-blue-100 shrink-0 flex items-center justify-center shadow-xs text-blue-700 font-black text-xs uppercase">
+                    {item.name.slice(0, 2)}
                   </div>
 
                   {/* Menu Details & Price */}

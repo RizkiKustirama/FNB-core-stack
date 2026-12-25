@@ -1,5 +1,5 @@
-// Single Source of Truth for Receipt Template Configuration
-// Edit this file to customize receipt branding, address, and footer per client.
+// Dynamic Receipt Template Configuration with Generic Fallback
+// Each tenant stores its own receipt identity & paper size in the `tenants` table.
 
 export interface ReceiptTemplateConfig {
   storeName: string;
@@ -9,24 +9,47 @@ export interface ReceiptTemplateConfig {
   footerMessage: string;
   footerSubMessage?: string;
   socialMedia?: string;
-  paperWidth: number; // 32 for 58mm thermal, 42/48 for 80mm
+  paperWidth: number; // 32 for 58mm thermal, 42 for 80mm thermal
 }
 
-export const RECEIPT_CONFIG: ReceiptTemplateConfig = {
-  // === IDENTITAS KLIEN / RESTO ===
-  storeName: 'CwieMie Mbah Kakung',
-  tagline: ' ',
-  address: 'Jl. KH. A. Dahlan No.18, Jombatan, Kec. Jombang, Kab. Jombang, Jawa Timur 61419',
-  phone: '+62 819-1928-1755',
-
-  // === PESAN BAWAH / FOOTER STRUK ===
+export const DEFAULT_RECEIPT_CONFIG: ReceiptTemplateConfig = {
+  storeName: 'F&B POS',
+  tagline: '',
+  address: '',
+  phone: '',
   footerMessage: 'Terima kasih atas kunjungan Anda!',
   footerSubMessage: 'Simpan nota ini sebagai bukti pembayaran.',
   socialMedia: '',
-
-  // === SPESIFIKASI KERTAS THERMAL ===
-  paperWidth: 32, // Lebar standar kertas thermal 58mm (32 karakter monospaced)
+  paperWidth: 32,
 };
+
+export interface TenantSettingsPayload {
+  name?: string | null;
+  tagline?: string | null;
+  address?: string | null;
+  phone?: string | null;
+  footerMessage?: string | null;
+  footerSubMessage?: string | null;
+  socialMedia?: string | null;
+  paperWidth?: number | null;
+}
+
+export function tenantSettingsToReceiptConfig(
+  settings?: TenantSettingsPayload | null
+): ReceiptTemplateConfig {
+  if (!settings) return DEFAULT_RECEIPT_CONFIG;
+
+  return {
+    storeName: settings.name?.trim() || DEFAULT_RECEIPT_CONFIG.storeName,
+    tagline: settings.tagline?.trim() || '',
+    address: settings.address?.trim() || '',
+    phone: settings.phone?.trim() || '',
+    footerMessage: settings.footerMessage?.trim() || DEFAULT_RECEIPT_CONFIG.footerMessage,
+    footerSubMessage: settings.footerSubMessage?.trim() || '',
+    socialMedia: settings.socialMedia?.trim() || '',
+    paperWidth: settings.paperWidth === 42 ? 42 : 32,
+  };
+}
 
 /**
  * Word-wrapping helper to split long text (like addresses) into lines
@@ -34,7 +57,10 @@ export const RECEIPT_CONFIG: ReceiptTemplateConfig = {
  */
 export function wrapReceiptText(text: string, maxWidth = 32): string[] {
   if (!text) return [];
-  const words = text.trim().split(/\s+/);
+  const trimmed = text.trim();
+  if (!trimmed) return [];
+
+  const words = trimmed.split(/\s+/);
   const lines: string[] = [];
   let currentLine = '';
 

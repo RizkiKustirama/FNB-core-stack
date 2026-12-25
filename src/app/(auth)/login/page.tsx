@@ -40,16 +40,16 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-900 p-4 relative overflow-hidden">
       {/* Background Decorative Pattern */}
-      <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#3b82f6_1px,transparent_1px)] [background-size:16px_16px]"></div>
+      <div className="absolute inset-0 opacity-15 bg-[radial-gradient(#cbb18d_1px,transparent_1px)] [background-size:16px_16px]"></div>
 
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden border border-slate-100 relative z-10">
+      <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden border border-slate-200 relative z-10">
         {/* Header */}
-        <div className="bg-gradient-to-r from-blue-600 to-indigo-700 p-6 text-white text-center">
-          <div className="inline-flex items-center justify-center p-3 bg-white/10 backdrop-blur-md rounded-xl mb-3 shadow-inner">
-            <Utensils className="w-8 h-8 text-amber-300" />
+        <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-6 text-white text-center border-b border-blue-400/30">
+          <div className="inline-flex items-center justify-center p-3 bg-blue-400/15 backdrop-blur-md rounded-xl mb-3 shadow-inner border border-blue-400/30">
+            <Utensils className="w-8 h-8 text-blue-400" />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight">F&B ERP & Point of Sale</h1>
-          <p className="text-xs text-blue-100 mt-1">Sistem Terintegrasi Kasir & Back-Office</p>
+          <h1 className="text-2xl font-bold tracking-tight text-blue-100">EZ Kasir</h1>
+          <p className="text-xs text-blue-300/90 mt-1">Sistem Terintegrasi Kasir & Back-Office</p>
         </div>
 
         {/* Form Body */}
@@ -114,7 +114,7 @@ export default function LoginPage() {
 
         {/* Footer */}
         <div className="bg-slate-50 py-3 px-6 text-center text-[11px] text-slate-400 border-t border-slate-100">
-          F&B ERP & POS System v2.1
+          EZ Kasir System
         </div>
       </div>
     </div>

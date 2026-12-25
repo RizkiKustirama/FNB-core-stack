@@ -13,7 +13,7 @@ export interface ReceiptTemplateConfig {
 }
 
 export const DEFAULT_RECEIPT_CONFIG: ReceiptTemplateConfig = {
-  storeName: 'F&B POS',
+  storeName: 'EZ Kasir',
   tagline: '',
   address: '',
   phone: '',

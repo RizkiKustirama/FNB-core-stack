@@ -266,7 +266,7 @@ export default function SuperAdminPage() {
                 Super Admin Console
               </h1>
               <p className="text-[11px] text-slate-400">
-                Manajemen Tenant Resto FnB-POS SaaS
+                Manajemen Tenant Resto — EZ Kasir
               </p>
             </div>
           </div>

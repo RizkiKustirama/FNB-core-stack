@@ -1,8 +1,12 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #faf8f5;
+  --foreground: #071821;
+  --brand-navy: #071821;
+  --brand-navy-elevated: #0e2532;
+  --brand-gold: #cbb18d;
+  --brand-gold-dark: #9b7b4f;
 }
 
 @theme inline {
@@ -10,17 +14,49 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  /* Brand Surface & Dark Chrome (Midnight Navy from EZ Logo: #071821) */
+  --color-slate-50: #faf8f5;
+  --color-slate-100: #f3efe8;
+  --color-slate-200: #e5dfd5;
+  --color-slate-300: #d4cbbf;
+  --color-slate-400: #8a99a4;
+  --color-slate-500: #5c707d;
+  --color-slate-600: #3a505e;
+  --color-slate-700: #193747;
+  --color-slate-800: #0e2532;
+  --color-slate-900: #071821;
+  --color-slate-950: #040f15;
+
+  /* Brand Primary Accent (Champagne Gold / Bronze from EZ Logo: #CBB18D) */
+  --color-blue-50: #fbf8f3;
+  --color-blue-100: #f4ece0;
+  --color-blue-200: #e8d9c3;
+  --color-blue-300: #d9c3a3;
+  --color-blue-400: #cbb18d;
+  --color-blue-500: #b69568;
+  --color-blue-600: #9b7b4f;
+  --color-blue-700: #82643c;
+  --color-blue-800: #674e2e;
+  --color-blue-900: #4d3a21;
+  --color-blue-950: #332514;
+
+  /* Brand Secondary Accent (Deep Warm Gold-Bronze for gradients) */
+  --color-indigo-50: #faf6ef;
+  --color-indigo-100: #f1e6d6;
+  --color-indigo-200: #e2cfb4;
+  --color-indigo-300: #d1b792;
+  --color-indigo-400: #c09f72;
+  --color-indigo-500: #a88557;
+  --color-indigo-600: #8c6d43;
+  --color-indigo-700: #725734;
+  --color-indigo-800: #594327;
+  --color-indigo-900: #40301b;
+  --color-indigo-950: #291e10;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }

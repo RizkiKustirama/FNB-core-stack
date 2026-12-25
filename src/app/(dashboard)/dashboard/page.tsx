@@ -50,7 +50,7 @@ export default async function DashboardPage() {
       {/* Top Banner Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm">
         <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight">Ringkasan Operasional F&B</h1>
+          <h1 className="text-2xl font-black text-slate-900 tracking-tight">Ringkasan Operasional</h1>
           <p className="text-xs text-slate-500 mt-1">
             Pantau arus kas, pemasukan dari POS, dan status persediaan stok bahan baku secara real-time.
           </p>

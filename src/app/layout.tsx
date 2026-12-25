@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Web F&B ERP & Point of Sale (POS)",
-  description: "Sistem Manajemen Operasional F&B Kasir POS & ERP Back-Office",
+  title: "EZ Kasir",
+  description: "EZ Kasir — Sistem Kasir POS & Manajemen Operasional Resto",
 };
 
 export default function RootLayout({

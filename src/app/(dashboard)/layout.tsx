@@ -145,7 +145,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const sessionUser = session?.user as
     | { name?: string | null; email?: string | null; tenantName?: string | null }
     | undefined;
-  const tenantName = sessionUser?.tenantName || 'F&B ERP Admin';
+  const tenantName = sessionUser?.tenantName || 'EZ Kasir';
   const userName = sessionUser?.name || 'Admin';
   const userEmail = sessionUser?.email || '';
 

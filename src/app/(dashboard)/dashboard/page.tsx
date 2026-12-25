@@ -2,6 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
+import { requireTenantSession } from '@/lib/tenant-auth';
 import { getProfitAndLossReport } from '@/services/cashflow.service';
 import { getRawMaterials } from '@/services/inventory.service';
 import { formatCurrency } from '@/lib/utils';
@@ -33,9 +34,14 @@ export default async function DashboardPage() {
     redirect(user.isSuperAdmin ? '/superadmin' : '/login');
   }
 
+  const authRes = await requireTenantSession(['ADMIN']);
+  if (!authRes.ok) {
+    redirect(user.isSuperAdmin ? '/superadmin' : '/login');
+  }
+
   const [report, rawMaterials] = await Promise.all([
-    getProfitAndLossReport(tenantId),
-    getRawMaterials(tenantId),
+    getProfitAndLossReport(authRes.ctx.tenantId),
+    getRawMaterials(authRes.ctx.tenantId),
   ]);
   const lowStockItems = rawMaterials.filter((m) => m.isLowStock);
 
@@ -169,7 +175,7 @@ export default async function DashboardPage() {
           </div>
           <h3 className="text-sm font-bold text-slate-900">Catat Pengeluaran Manual</h3>
           <p className="text-xs text-slate-500 mt-1">
-            Input belanja pasar, biaya tempat, gaji karyawan, dan upload bukti foto nota.
+            Input belanja pasar, biaya tempat, gaji karyawan, dan pengeluaran operasional lainnya.
           </p>
         </Link>
 

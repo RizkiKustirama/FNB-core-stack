@@ -8,10 +8,34 @@ export async function POST(req: Request) {
     if (!authRes.ok) return authRes.response;
 
     const body = await req.json();
+    const qty = parseFloat(body.qty);
+    const type = body.type;
+
+    if (!body.rawMaterialId || typeof body.rawMaterialId !== 'string') {
+      return NextResponse.json(
+        { success: false, message: 'Bahan baku wajib dipilih.' },
+        { status: 400 }
+      );
+    }
+
+    if (!Number.isFinite(qty) || qty <= 0) {
+      return NextResponse.json(
+        { success: false, message: 'Jumlah penyesuaian stok harus lebih dari 0.' },
+        { status: 400 }
+      );
+    }
+
+    if (type !== 'IN' && type !== 'OUT') {
+      return NextResponse.json(
+        { success: false, message: 'Tipe penyesuaian stok harus IN atau OUT.' },
+        { status: 400 }
+      );
+    }
+
     const result = await adjustStock(authRes.ctx.tenantId, {
       rawMaterialId: body.rawMaterialId,
-      qty: parseFloat(body.qty),
-      type: body.type, // 'IN' | 'OUT'
+      qty,
+      type, // 'IN' | 'OUT'
       referenceType: body.referenceType || 'OPNAME_ADJUSTMENT',
       reason: body.reason,
     });

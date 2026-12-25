@@ -18,9 +18,17 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       );
     }
 
+    const parsedPrice = Number(price);
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      return NextResponse.json(
+        { success: false, message: 'Harga menu harus berupa angka valid minimal 0' },
+        { status: 400 }
+      );
+    }
+
     const updated = await updateProduct(authRes.ctx.tenantId, id, {
       name,
-      price: Number(price),
+      price: parsedPrice,
       categoryId,
       imageUrl,
       isActive: Boolean(isActive),

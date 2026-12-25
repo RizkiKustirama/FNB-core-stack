@@ -26,12 +26,28 @@ export async function POST(req: Request) {
     if (!authRes.ok) return authRes.response;
 
     const body = await req.json();
+    const amount = parseFloat(body.amount);
+    const description = typeof body.description === 'string' ? body.description.trim() : '';
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return NextResponse.json(
+        { success: false, message: 'Nominal pengeluaran harus berupa angka lebih dari 0.' },
+        { status: 400 }
+      );
+    }
+
+    if (!description) {
+      return NextResponse.json(
+        { success: false, message: 'Deskripsi pengeluaran wajib diisi.' },
+        { status: 400 }
+      );
+    }
 
     const expense = await createExpense(authRes.ctx.tenantId, {
       userId: authRes.ctx.userId,
       category: body.category || 'OTHER',
-      amount: parseFloat(body.amount),
-      description: body.description,
+      amount,
+      description,
       proofImageUrl: body.proofImageUrl,
     });
 

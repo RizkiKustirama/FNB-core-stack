@@ -35,7 +35,19 @@ export async function PUT(req: Request) {
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, passwordHash: true },
+      select: {
+        id: true,
+        passwordHash: true,
+        isSuperAdmin: true,
+        memberships: {
+          where: { isActive: true },
+          include: {
+            tenant: {
+              select: { status: true, activeUntil: true },
+            },
+          },
+        },
+      },
     });
 
     if (!user) {
@@ -43,6 +55,26 @@ export async function PUT(req: Request) {
         { success: false, message: 'Akun pengguna tidak ditemukan.' },
         { status: 404 }
       );
+    }
+
+    if (!user.isSuperAdmin) {
+      const hasValidTenant = user.memberships.some((m) => {
+        if (m.tenant.status === 'SUSPENDED') return false;
+        if (m.tenant.activeUntil && new Date(m.tenant.activeUntil).getTime() < Date.now()) {
+          return false;
+        }
+        return true;
+      });
+
+      if (!hasValidTenant) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: 'Akses akun atau resto Anda sedang tidak aktif.',
+          },
+          { status: 403 }
+        );
+      }
     }
 
     const isMatch = await bcrypt.compare(currentPassword, user.passwordHash);

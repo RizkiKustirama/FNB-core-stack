@@ -819,7 +819,7 @@ export default function ProductsPage() {
                       type="text"
                       value={formData.name}
                       onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                      placeholder="Misal: Cwie Mie Special Mbahkakung"
+                      placeholder="Misal: Nasi Goreng Spesial"
                       className="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition"
                       required
                     />

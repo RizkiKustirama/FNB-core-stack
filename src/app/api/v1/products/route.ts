@@ -35,9 +35,17 @@ export async function POST(req: Request) {
       );
     }
 
+    const parsedPrice = Number(price);
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      return NextResponse.json(
+        { success: false, message: 'Harga menu harus berupa angka valid minimal 0' },
+        { status: 400 }
+      );
+    }
+
     const newProduct = await createProduct(authRes.ctx.tenantId, {
       name,
-      price: Number(price),
+      price: parsedPrice,
       categoryId,
       imageUrl: imageUrl || null,
       isActive: isActive !== undefined ? Boolean(isActive) : true,

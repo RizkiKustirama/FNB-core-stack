@@ -44,3 +44,6 @@ next-env.d.ts
 *.db
 prisma/*.db
 
+# client-only manual book (local only, do not push)
+docs/USER_MANUAL_CLIENT.md
+

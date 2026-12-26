@@ -4,7 +4,6 @@ import React, { useEffect, useState } from 'react';
 import { useSession, signOut } from 'next-auth/react';
 import Link from 'next/link';
 import {
-  Utensils,
   LogOut,
   LayoutDashboard,
   Clock,
@@ -104,9 +103,12 @@ export function PosHeader({ receiptConfig }: PosHeaderProps) {
     <header className="bg-slate-900 text-white px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between shadow-md border-b border-slate-800 shrink-0">
       {/* Brand & Logo */}
       <div className="flex items-center gap-2.5 min-w-0">
-        <div className="p-1.5 sm:p-2 bg-blue-600 rounded-xl shadow-lg shadow-blue-500/30 flex items-center justify-center shrink-0">
-          <Utensils className="w-4 h-4 sm:w-5 sm:h-5 text-amber-300" />
-        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/logo-icon.png"
+          alt="EZ Kasir"
+          className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl shadow-lg border border-blue-400/30 shrink-0 object-cover"
+        />
         <div className="min-w-0">
           <h1 className="text-xs sm:text-base font-bold tracking-wide flex items-center gap-1.5">
             <span className="truncate max-w-[140px] sm:max-w-[240px]">{tenantName}</span>

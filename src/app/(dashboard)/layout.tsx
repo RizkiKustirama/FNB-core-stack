@@ -13,7 +13,6 @@ import {
   ShoppingBag,
   LogOut,
   Shield,
-  Utensils,
   Menu,
   X,
   Users,
@@ -52,9 +51,12 @@ function SidebarNavContent({
         {/* Brand Logo Header */}
         <div className="p-5 border-b border-slate-800 flex items-center justify-between gap-2">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="p-2 bg-blue-600 text-amber-300 rounded-xl shadow-lg shadow-blue-500/30 shrink-0">
-              <Utensils className="w-6 h-6" />
-            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo-icon.png"
+              alt="EZ Kasir"
+              className="w-10 h-10 rounded-xl shadow-lg border border-blue-400/30 shrink-0 object-cover"
+            />
             <div className="min-w-0">
               <h2 className="text-sm font-bold text-white tracking-wide truncate" title={tenantName}>
                 {tenantName}
@@ -163,9 +165,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <Menu className="w-5 h-5" />
           </button>
           <div className="flex items-center gap-2 min-w-0">
-            <div className="p-1.5 bg-blue-600 text-amber-300 rounded-lg shrink-0">
-              <Utensils className="w-4 h-4" />
-            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo-icon.png"
+              alt="EZ Kasir"
+              className="w-7 h-7 rounded-lg border border-blue-400/30 shrink-0 object-cover"
+            />
             <span className="text-xs font-bold text-white truncate">{tenantName}</span>
           </div>
         </div>

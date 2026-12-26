@@ -3,7 +3,6 @@
 import React, { useEffect, useState } from 'react';
 import { useSession, signOut } from 'next-auth/react';
 import {
-  ShieldAlert,
   Building2,
   Plus,
   RefreshCw,
@@ -258,9 +257,12 @@ export default function SuperAdminPage() {
       <header className="bg-slate-900 text-white px-4 sm:px-6 py-3.5 border-b border-slate-800 shadow-md sticky top-0 z-30">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-indigo-600 rounded-xl shadow-lg shadow-indigo-500/30">
-              <ShieldAlert className="w-5 h-5 text-amber-300" />
-            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo-icon.png"
+              alt="EZ Kasir"
+              className="w-10 h-10 rounded-xl shadow-lg border border-blue-400/30 shrink-0 object-cover"
+            />
             <div>
               <h1 className="text-sm sm:text-base font-bold tracking-wide">
                 Super Admin Console

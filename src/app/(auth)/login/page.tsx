@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { signIn } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import { Utensils, Lock, Mail, AlertCircle, ArrowRight, Loader2 } from 'lucide-react';
+import { Lock, Mail, AlertCircle, ArrowRight, Loader2 } from 'lucide-react';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -45,8 +45,13 @@ export default function LoginPage() {
       <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden border border-slate-200 relative z-10">
         {/* Header */}
         <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-6 text-white text-center border-b border-blue-400/30">
-          <div className="inline-flex items-center justify-center p-3 bg-blue-400/15 backdrop-blur-md rounded-xl mb-3 shadow-inner border border-blue-400/30">
-            <Utensils className="w-8 h-8 text-blue-400" />
+          <div className="inline-flex items-center justify-center mb-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo-icon.png"
+              alt="EZ Kasir"
+              className="w-14 h-14 rounded-2xl shadow-lg border border-blue-400/30 object-cover"
+            />
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-blue-100">EZ Kasir</h1>
           <p className="text-xs text-blue-300/90 mt-1">Sistem Terintegrasi Kasir & Back-Office</p>
